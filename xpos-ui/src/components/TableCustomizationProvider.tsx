@@ -7,6 +7,7 @@ import {
   type ReactNode,
 } from "react";
 import { useAppSelector } from "@/hooks/useAppSelector";
+import { setAdminTablePageSizeDefaults } from "@/utils/tablePaginationStorage";
 import { selectOrgId } from "@/store/selectors/orgContextSelectors";
 import { useNavVisibilityContextOrNull } from "@/contexts/NavVisibilityContext";
 import {
@@ -301,6 +302,16 @@ export function TableCustomizationProvider({ children }: { children: ReactNode }
     },
     [combinedLabels]
   );
+
+  // Publish admin default page sizes so table pages (which read pagination storage) honour them.
+  // Done during render so children mounting in the same pass see the latest values.
+  useMemo(() => {
+    const defaults: Record<string, number> = {};
+    for (const id of Object.keys(TABLE_REGISTRY)) {
+      defaults[id] = getTablePageSize(id);
+    }
+    setAdminTablePageSizeDefaults(defaults);
+  }, [getTablePageSize]);
 
   const getShowRowNumbers = useCallback(
     (tableId: string): boolean => {

@@ -4,6 +4,7 @@ import {
   getStoredTablePageSize,
   hasStoredTablePageSize,
   setStoredTablePageSize,
+  setAdminTablePageSizeDefaults,
 } from "./tablePaginationStorage";
 
 describe("tablePaginationStorage", () => {
@@ -19,25 +20,22 @@ describe("tablePaginationStorage", () => {
     expect(hasStoredTablePageSize()).toBe(false);
   });
 
-  it("persists table-specific and global page size across refresh", () => {
+  it("persists per-table size without leaking to other tables", () => {
     setStoredTablePageSize(50, "items");
-
     expect(hasStoredTablePageSize("items")).toBe(true);
-    expect(hasStoredTablePageSize("branches")).toBe(true); // Global exists
+    expect(hasStoredTablePageSize("branches")).toBe(false);
     expect(getStoredTablePageSize("items", 15)).toBe(50);
-    // Another table without override falls back to global
-    expect(getStoredTablePageSize("branches", 25)).toBe(50);
+    expect(getStoredTablePageSize("branches", 25)).toBe(25);
   });
 
-  it("allows specific table override over global preference", () => {
-    // User sets global preference first (or via another table)
-    setStoredTablePageSize(20, "categories");
-    // User sets specific table
-    setStoredTablePageSize(10, "items");
-
-    expect(getStoredTablePageSize("items", 25)).toBe(10);
-    expect(getStoredTablePageSize("categories", 25)).toBe(20);
-    expect(getStoredTablePageSize("other", 25)).toBe(10); // Global updated to last selected
+  it("applies admin default and drops overrides made under an older default", () => {
+    setAdminTablePageSizeDefaults({ "misc-expenses": 20 });
+    expect(getStoredTablePageSize("expenses-panel", 50)).toBe(20);
+    setStoredTablePageSize(100, "expenses-panel");
+    expect(getStoredTablePageSize("expenses-panel", 50)).toBe(100);
+    setAdminTablePageSizeDefaults({ "misc-expenses": 10 });
+    expect(getStoredTablePageSize("expenses-panel", 50)).toBe(10);
+    setAdminTablePageSizeDefaults({});
   });
 
   it("respects and clamps to sizeOptions if provided", () => {

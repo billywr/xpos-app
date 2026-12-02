@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo } from "react";
+import { usePageSizeState } from "@/hooks/usePageSizeState";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useAppSelector } from "@/hooks/useAppSelector";
 import { selectToken } from "@/store/selectors/authSelectors";
@@ -49,7 +50,6 @@ import {
 } from "lucide-react";
 import { SearchableSelect } from "@/components/SearchableSelect";
 import {
-  getStoredTablePageSize,
   setStoredTablePageSize,
 } from "@/utils/tablePaginationStorage";
 
@@ -89,9 +89,7 @@ export function StockTakingSchedulesPage() {
   const toast = useToast();
   const [selectedOrgId, setSelectedOrgId] = useState<string>("");
   const [page, setPage] = useState(0);
-  const [size, setSize] = useState(() =>
-    getStoredTablePageSize("stock-taking-schedules", DEFAULT_PAGE_SIZE, [10, 20, 50, 100])
-  );
+  const [size, setSize] = usePageSizeState("stock-taking-schedules", DEFAULT_PAGE_SIZE, [10, 20, 50, 100]);
   const [slideOpen, setSlideOpen] = useState(false);
   const [editingSchedule, setEditingSchedule] =
     useState<StockTakingScheduleResponse | null>(null);

@@ -1,4 +1,5 @@
 import { useState, useMemo } from "react";
+import { usePageSizeState } from "@/hooks/usePageSizeState";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useAppSelector } from "@/hooks/useAppSelector";
 import { selectToken } from "@/store/selectors/authSelectors";
@@ -57,7 +58,6 @@ import {
 import { PageHeader } from "@/components/PageHeader";
 import { SearchableSelect } from "@/components/SearchableSelect";
 import {
-  getStoredTablePageSize,
   setStoredTablePageSize,
 } from "@/utils/tablePaginationStorage";
 
@@ -140,9 +140,7 @@ export function DebtsPage() {
   const toast = useToast();
   const formCustom = useFormCustomization("customer-debt");
   const [page, setPage] = useState(0);
-  const [size, setSize] = useState(() =>
-    getStoredTablePageSize("debts", DEFAULT_PAGE_SIZE, [10, 20, 50, 100])
-  );
+  const [size, setSize] = usePageSizeState("debts", DEFAULT_PAGE_SIZE, [10, 20, 50, 100]);
   const [formOpen, setFormOpen] = useState(false);
   const [formCustomerName, setFormCustomerName] = useState("");
   const [formCustomerPhone, setFormCustomerPhone] = useState("");

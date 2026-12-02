@@ -1,4 +1,5 @@
 import { useState, useMemo, useCallback, useEffect } from "react";
+import { usePageSizeState } from "@/hooks/usePageSizeState";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useAppSelector } from "@/hooks/useAppSelector";
 import {
@@ -44,7 +45,6 @@ import {
 import { useServerPaginatedTableSearch } from "@/hooks/useServerPaginatedTableSearch";
 import { formatCurrency, formatAmount } from "@/utils/formatCurrency";
 import {
-  getStoredTablePageSize,
   setStoredTablePageSize,
 } from "@/utils/tablePaginationStorage";
 import { formatDate } from "@/utils/formatDate";
@@ -91,9 +91,7 @@ export function MiscExpensesPage() {
   const toast = useToast();
   const formCustom = useFormCustomization("expense");
   const [page, setPage] = useState(0);
-  const [size, setSize] = useState(() =>
-    getStoredTablePageSize("misc-expenses", DEFAULT_PAGE_SIZE, PAGE_SIZE_OPTIONS)
-  );
+  const [size, setSize] = usePageSizeState("misc-expenses", DEFAULT_PAGE_SIZE, PAGE_SIZE_OPTIONS);
   const [formOpen, setFormOpen] = useState(false);
   const [formAmount, setFormAmount] = useState("");
   const [formCategory, setFormCategory] = useState("Bills");

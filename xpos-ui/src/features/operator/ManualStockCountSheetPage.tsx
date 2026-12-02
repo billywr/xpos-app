@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { usePageSizeState } from "@/hooks/usePageSizeState";
 import { useLocation } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import DatePicker from "react-datepicker";
@@ -33,7 +34,6 @@ import {
   saveStockCountDate,
 } from "@/utils/datePersistenceStorage";
 import {
-  getStoredTablePageSize,
   setStoredTablePageSize,
 } from "@/utils/tablePaginationStorage";
 import { generateUuid } from "@/utils/uuid";
@@ -217,9 +217,7 @@ export function ManualStockCountSheetPage() {
   const [localRows, setLocalRows] = useState<LocalRow[]>([]);
   const [hydratedForDate, setHydratedForDate] = useState<string | null>(null);
   const [page, setPage] = useState(0);
-  const [pageSize, setPageSize] = useState(() =>
-    getStoredTablePageSize("manual-stock-count", 15, [10, 15, 25, 50, 100])
-  );
+  const [pageSize, setPageSize] = usePageSizeState("manual-stock-count", 15, [10, 15, 25, 50, 100]);
   const [addModal, setAddModal] = useState<"catalog" | "custom" | null>(null);
   const [catalogItemId, setCatalogItemId] = useState("");
   const [customName, setCustomName] = useState("");

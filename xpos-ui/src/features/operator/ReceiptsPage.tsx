@@ -1,4 +1,5 @@
 import { useState, useMemo } from "react";
+import { usePageSizeState } from "@/hooks/usePageSizeState";
 import { useLocation } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useAppSelector } from "@/hooks/useAppSelector";
@@ -39,7 +40,6 @@ import { getApiErrorMessage, getApiErrorRequestId } from "@/utils/apiError";
 import { useToast } from "@/contexts/ToastContext";
 import { invalidateInventoryQueries } from "@/utils/invalidateInventoryQueries";
 import {
-  getStoredTablePageSize,
   setStoredTablePageSize,
 } from "@/utils/tablePaginationStorage";
 import { Receipt, Printer } from "lucide-react";
@@ -73,9 +73,7 @@ export function ReceiptsPage() {
 
   const fallbackTo = location.pathname.startsWith("/admin") ? "/admin" : "/operator";
   const [page, setPage] = useState(0);
-  const [size, setSize] = useState(() =>
-    getStoredTablePageSize("receipts", DEFAULT_PAGE_SIZE, [10, 20, 50])
-  );
+  const [size, setSize] = usePageSizeState("receipts", DEFAULT_PAGE_SIZE, [10, 20, 50]);
   const [fromDate, setFromDate] = useState(() => getTodayLocal());
   const [toDate, setToDate] = useState(() => getTodayLocal());
   const [receiptDetails, setReceiptDetails] = useState<import("@/types/sales").ReceiptDetailResponse | null>(null);

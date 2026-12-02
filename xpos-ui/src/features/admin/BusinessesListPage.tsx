@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo } from "react";
+import { usePageSizeState } from "@/hooks/usePageSizeState";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useAppSelector } from "@/hooks/useAppSelector";
 import { selectToken } from "@/store/selectors/authSelectors";
@@ -37,7 +38,6 @@ import { useServerPaginatedTableSearch } from "@/hooks/useServerPaginatedTableSe
 import { getApiErrorMessage, getApiErrorRequestId } from "@/utils/apiError";
 import { useToast } from "@/contexts/ToastContext";
 import {
-  getStoredTablePageSize,
   setStoredTablePageSize,
 } from "@/utils/tablePaginationStorage";
 import { Plus, Pencil, Trash2 } from "lucide-react";
@@ -61,9 +61,7 @@ export function BusinessesListPage({ initialOrgId }: BusinessesListPageProps = {
   const toast = useToast();
   const [selectedOrgId, setSelectedOrgId] = useState<string>(initialOrgId ?? "");
   const [page, setPage] = useState(0);
-  const [size, setSize] = useState(() =>
-    getStoredTablePageSize("businesses", DEFAULT_PAGE_SIZE, [10, 25, 50, 100])
-  );
+  const [size, setSize] = usePageSizeState("businesses", DEFAULT_PAGE_SIZE, [10, 25, 50, 100]);
   const [slideOpen, setSlideOpen] = useState(false);
   const [editingBusiness, setEditingBusiness] = useState<Business | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<Business | null>(null);

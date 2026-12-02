@@ -26,6 +26,10 @@ import {
   AlignRight,
   Sparkles,
 } from "lucide-react";
+import { usePersistedTab } from "@/hooks/usePersistedTab";
+
+const VALID_CATEGORY_IDS: (TableCategory | "all")[] = ["all", ...TABLE_CATEGORIES];
+const VALID_TABLE_IDS: string[] = TABLE_LIST.map((t) => t.id);
 
 interface ColumnLabelInputProps {
   tableId: string;
@@ -112,8 +116,18 @@ export function TableCustomizationSettingsSection() {
     isSaving,
   } = useTableCustomizationContext();
 
-  const [activeCategory, setActiveCategory] = useState<TableCategory | "all">("all");
-  const [selectedTableId, setSelectedTableId] = useState<string>("items");
+  const [activeCategory, setActiveCategory] = usePersistedTab<TableCategory | "all">({
+    tabListId: "settings-table-category",
+    validTabs: VALID_CATEGORY_IDS,
+    defaultTab: "all",
+    paramName: "tableCategory",
+  });
+  const [selectedTableId, setSelectedTableId] = usePersistedTab<string>({
+    tabListId: "settings-table-id",
+    validTabs: VALID_TABLE_IDS,
+    defaultTab: "items",
+    paramName: "table",
+  });
   const [searchQuery, setSearchQuery] = useState<string>("");
 
   const [confirmResetTableOpen, setConfirmResetTableOpen] = useState(false);

@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo } from "react";
+import { usePageSizeState } from "@/hooks/usePageSizeState";
 import { useQuery } from "@tanstack/react-query";
 import { useAppSelector } from "@/hooks/useAppSelector";
 import { selectToken } from "@/store/selectors/authSelectors";
@@ -33,7 +34,6 @@ import { formatDateTime } from "@/utils/formatDate";
 import { Wallet } from "lucide-react";
 import { SearchableSelect } from "@/components/SearchableSelect";
 import {
-  getStoredTablePageSize,
   setStoredTablePageSize,
 } from "@/utils/tablePaginationStorage";
 
@@ -54,9 +54,7 @@ export function ShiftsListPage() {
   const [selectedOrgId, setSelectedOrgId] = useState<string>("");
   const [selectedBranchId, setSelectedBranchId] = useState<string>("");
   const [page, setPage] = useState(0);
-  const [size, setSize] = useState(() =>
-    getStoredTablePageSize("shifts", DEFAULT_PAGE_SIZE, [10, 25, 50, 100])
-  );
+  const [size, setSize] = usePageSizeState("shifts", DEFAULT_PAGE_SIZE, [10, 25, 50, 100]);
 
   const { data: orgsData } = useQuery({
     queryKey: ["admin-orgs", token],

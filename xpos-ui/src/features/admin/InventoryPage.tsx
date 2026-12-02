@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo } from "react";
+import { usePageSizeState } from "@/hooks/usePageSizeState";
 import { useQuery } from "@tanstack/react-query";
 import { useAppSelector } from "@/hooks/useAppSelector";
 import { selectToken } from "@/store/selectors/authSelectors";
@@ -54,7 +55,6 @@ import {
 import { Link } from "react-router-dom";
 import { useTableCustomization } from "@/contexts/TableCustomizationContext";
 import {
-  getStoredTablePageSize,
   setStoredTablePageSize,
   hasStoredTablePageSize,
 } from "@/utils/tablePaginationStorage";
@@ -83,9 +83,7 @@ export function InventoryPage({
   const [selectedOrgId, setSelectedOrgId] = useState<string>(initialOrgId ?? "");
   const [selectedBranchId, setSelectedBranchId] = useState<string>(initialBranchId ?? "");
   const [page, setPage] = useState(0);
-  const [size, setSize] = useState(() =>
-    getStoredTablePageSize("inventory", tableCustom.pageSize || DEFAULT_PAGE_SIZE, [10, 20, 50])
-  );
+  const [size, setSize] = usePageSizeState("inventory", tableCustom.pageSize || DEFAULT_PAGE_SIZE, [10, 20, 50]);
   const [showAnalytics, setShowAnalytics] = useState<boolean>(false);
 
   useEffect(() => {

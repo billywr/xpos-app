@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo } from "react";
+import { usePageSizeState } from "@/hooks/usePageSizeState";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useAppSelector } from "@/hooks/useAppSelector";
 import { selectToken } from "@/store/selectors/authSelectors";
@@ -38,7 +39,6 @@ import { useToast } from "@/contexts/ToastContext";
 import { useFormCustomization } from "@/contexts/FormCustomizationContext";
 import { useTableCustomization } from "@/contexts/TableCustomizationContext";
 import {
-  getStoredTablePageSize,
   setStoredTablePageSize,
   hasStoredTablePageSize,
 } from "@/utils/tablePaginationStorage";
@@ -68,9 +68,7 @@ export function CategoriesListPage({ initialOrgId, onOrgChange }: CategoriesList
   const tableCustom = useTableCustomization("categories");
   const [selectedOrgId, setSelectedOrgId] = useState<string>(initialOrgId ?? "");
   const [page, setPage] = useState(0);
-  const [size, setSize] = useState(() =>
-    getStoredTablePageSize("categories", tableCustom.pageSize || DEFAULT_PAGE_SIZE, [10, 25, 50, 100])
-  );
+  const [size, setSize] = usePageSizeState("categories", tableCustom.pageSize || DEFAULT_PAGE_SIZE, [10, 25, 50, 100]);
 
   useEffect(() => {
     if (!hasStoredTablePageSize("categories") && tableCustom.pageSize && tableCustom.pageSize > 0) {

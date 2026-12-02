@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo } from "react";
+import { usePageSizeState } from "@/hooks/usePageSizeState";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useAppSelector } from "@/hooks/useAppSelector";
 import { selectToken } from "@/store/selectors/authSelectors";
@@ -50,7 +51,6 @@ import {
 import { useToast } from "@/contexts/ToastContext";
 import { useTableCustomization } from "@/contexts/TableCustomizationContext";
 import {
-  getStoredTablePageSize,
   setStoredTablePageSize,
   hasStoredTablePageSize,
 } from "@/utils/tablePaginationStorage";
@@ -76,9 +76,7 @@ export function StaffListPage({ initialOrgId }: StaffListPageProps = {}) {
   const tableCustom = useTableCustomization("staff");
   const [selectedOrgId, setSelectedOrgId] = useState<string>(initialOrgId ?? "");
   const [page, setPage] = useState(0);
-  const [size, setSize] = useState(() =>
-    getStoredTablePageSize("staff", tableCustom.pageSize || DEFAULT_PAGE_SIZE, [10, 25, 50, 100])
-  );
+  const [size, setSize] = usePageSizeState("staff", tableCustom.pageSize || DEFAULT_PAGE_SIZE, [10, 25, 50, 100]);
 
   useEffect(() => {
     if (!hasStoredTablePageSize("staff") && tableCustom.pageSize && tableCustom.pageSize > 0) {

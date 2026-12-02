@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { usePageSizeState } from "@/hooks/usePageSizeState";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useAppSelector } from "@/hooks/useAppSelector";
 import { usePersistedTab } from "@/hooks/usePersistedTab";
@@ -84,7 +85,6 @@ import {
 import { useToast } from "@/contexts/ToastContext";
 import { useFormCustomization } from "@/contexts/FormCustomizationContext";
 import {
-  getStoredTablePageSize,
   setStoredTablePageSize,
 } from "@/utils/tablePaginationStorage";
 import {
@@ -475,9 +475,7 @@ export function DebtsAndExpensesPage({
   // Debts state
   // -----------------------------------------------------------------------
   const [debtsPage, setDebtsPage] = useState(0);
-  const [debtsPageSize, setDebtsPageSize] = useState(() =>
-    getStoredTablePageSize("debts-panel", DEFAULT_DEBTS_PAGE_SIZE, [10, 20, 50, 100])
-  );
+  const [debtsPageSize, setDebtsPageSize] = usePageSizeState("debts-panel", DEFAULT_DEBTS_PAGE_SIZE, [10, 20, 50, 100]);
   const [debtFormOpen, setDebtFormOpen] = useState(false);
   const [debtFormCustomerName, setDebtFormCustomerName] = useState("");
   const [debtFormCustomerPhone, setDebtFormCustomerPhone] = useState("");
@@ -531,9 +529,7 @@ export function DebtsAndExpensesPage({
   // Expenses state
   // -----------------------------------------------------------------------
   const [expensesPage, setExpensesPage] = useState(0);
-  const [expensesPageSize, setExpensesPageSize] = useState(() =>
-    getStoredTablePageSize("expenses-panel", DEFAULT_EXPENSES_PAGE_SIZE, [10, 20, 50, 100])
-  );
+  const [expensesPageSize, setExpensesPageSize] = usePageSizeState("expenses-panel", DEFAULT_EXPENSES_PAGE_SIZE, [10, 20, 50, 100]);
   const [expFormOpen, setExpFormOpen] = useState(false);
   const [expFormAmount, setExpFormAmount] = useState("");
   const [expFormCategory, setExpFormCategory] = useState("Bills");

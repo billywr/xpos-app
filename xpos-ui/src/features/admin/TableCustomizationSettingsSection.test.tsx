@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { MemoryRouter } from "react-router-dom";
 import { render, screen, fireEvent } from "@testing-library/react";
 import {
   TableCustomizationContext,
@@ -11,6 +12,8 @@ describe("TableCustomizationSettingsSection", () => {
   let mockContext: TableCustomizationContextValue;
 
   beforeEach(() => {
+    sessionStorage.clear();
+    localStorage.clear();
     mockContext = {
       getTableConfig: vi.fn((_tableId: string) => [
         {
@@ -100,9 +103,11 @@ describe("TableCustomizationSettingsSection", () => {
 
   function renderSection() {
     return render(
+      <MemoryRouter>
       <TableCustomizationContext.Provider value={mockContext}>
         <TableCustomizationSettingsSection />
       </TableCustomizationContext.Provider>
+      </MemoryRouter>
     );
   }
 

@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo } from "react";
+import { usePageSizeState } from "@/hooks/usePageSizeState";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useAppSelector } from "@/hooks/useAppSelector";
 import { selectToken } from "@/store/selectors/authSelectors";
@@ -39,7 +40,6 @@ import { useServerPaginatedTableSearch } from "@/hooks/useServerPaginatedTableSe
 import { getApiErrorMessage, getApiErrorRequestId } from "@/utils/apiError";
 import { useToast } from "@/contexts/ToastContext";
 import {
-  getStoredTablePageSize,
   setStoredTablePageSize,
 } from "@/utils/tablePaginationStorage";
 import { Plus, Power, PowerOff, Trash2 } from "lucide-react";
@@ -63,9 +63,7 @@ export function DevicesListPage({ initialOrgId }: DevicesListPageProps = {}) {
   const toast = useToast();
   const [selectedOrgId, setSelectedOrgId] = useState<string>(initialOrgId ?? "");
   const [page, setPage] = useState(0);
-  const [size, setSize] = useState(() =>
-    getStoredTablePageSize("devices", DEFAULT_PAGE_SIZE, [10, 25, 50, 100])
-  );
+  const [size, setSize] = usePageSizeState("devices", DEFAULT_PAGE_SIZE, [10, 25, 50, 100]);
   const [slideOpen, setSlideOpen] = useState(false);
   const [confirmActivate, setConfirmActivate] = useState<DeviceRegistration | null>(null);
   const [confirmDeactivate, setConfirmDeactivate] = useState<DeviceRegistration | null>(null);

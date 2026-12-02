@@ -1,4 +1,5 @@
 import { useState, useMemo, useEffect, useRef, useCallback } from "react";
+import { usePageSizeState } from "@/hooks/usePageSizeState";
 import { useLocation } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import DatePicker from "react-datepicker";
@@ -93,7 +94,6 @@ import { usePersistedSearch } from "@/hooks/usePersistedSearch";
 import { useQueryDisplay } from "@/hooks/useQueryDisplay";
 import { useTableCustomization } from "@/contexts/TableCustomizationContext";
 import {
-  getStoredTablePageSize,
   setStoredTablePageSize,
   hasStoredTablePageSize,
 } from "@/utils/tablePaginationStorage";
@@ -436,9 +436,7 @@ export function StandardStockCountSheetPage({
   const lastKeystrokeAtRef = useRef<number>(0);
   const tableCustom = useTableCustomization("std-stock-count");
   const [page, setPage] = useState(0);
-  const [pageSize, setPageSize] = useState(() =>
-    getStoredTablePageSize("std-stock-count", tableCustom.pageSize || 15, [10, 15, 25, 50, 100, 200])
-  );
+  const [pageSize, setPageSize] = usePageSizeState("std-stock-count", tableCustom.pageSize || 15, [10, 15, 25, 50, 100, 200]);
 
   useEffect(() => {
     if (!hasStoredTablePageSize("std-stock-count") && tableCustom.pageSize && tableCustom.pageSize > 0) {

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { usePageSizeState } from "@/hooks/usePageSizeState";
 import { useLocation } from "react-router-dom";
 import { usePersistedSearch } from "@/hooks/usePersistedSearch";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -60,7 +61,6 @@ import { sortTableRows } from "@/utils/tableSort";
 import { useToast } from "@/contexts/ToastContext";
 import { useTableSort } from "@/hooks/useTableSort";
 import {
-  getStoredTablePageSize,
   setStoredTablePageSize,
 } from "@/utils/tablePaginationStorage";
 import { cn } from "@/utils/cn";
@@ -140,9 +140,7 @@ export function SalesRecordingPage() {
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const [showAnalytics, setShowAnalytics] = useState<boolean>(false);
   const [page, setPage] = useState<number>(0);
-  const [pageSize, setPageSize] = useState<number>(() =>
-    getStoredTablePageSize("sales-recording", DEFAULT_PAGE_SIZE, PAGE_SIZE_OPTIONS)
-  );
+  const [pageSize, setPageSize] = usePageSizeState("sales-recording", DEFAULT_PAGE_SIZE, PAGE_SIZE_OPTIONS);
   const { sortColumn, sortDirection, toggleSort } = useTableSort();
   const saveTimerRef = useRef<number | null>(null);
   const hydratedKeyRef = useRef<string | null>(null);

@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from "react";
+import { usePageSizeState } from "@/hooks/usePageSizeState";
 import { useDataTable } from "@/hooks/useDataTable";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useAppSelector } from "@/hooks/useAppSelector";
@@ -53,7 +54,6 @@ import { useNavVisibilityContextOrNull } from "@/contexts/NavVisibilityContext";
 import { useFormCustomization } from "@/contexts/FormCustomizationContext";
 import { useTableCustomization } from "@/contexts/TableCustomizationContext";
 import {
-  getStoredTablePageSize,
   setStoredTablePageSize,
   hasStoredTablePageSize,
 } from "@/utils/tablePaginationStorage";
@@ -372,9 +372,7 @@ export function GoodsReceiptPage({
 
   const [filterSupplierId, setFilterSupplierId] = useState<string>("");
   const [page, setPage] = useState(0);
-  const [size, setSize] = useState(() =>
-    getStoredTablePageSize("stock-receipt", tableCustom.pageSize || DEFAULT_PAGE_SIZE, [10, 15, 25, 50, 100])
-  );
+  const [size, setSize] = usePageSizeState("stock-receipt", tableCustom.pageSize || DEFAULT_PAGE_SIZE, [10, 15, 25, 50, 100]);
 
   useEffect(() => {
     if (!hasStoredTablePageSize("stock-receipt") && tableCustom.pageSize && tableCustom.pageSize > 0) {

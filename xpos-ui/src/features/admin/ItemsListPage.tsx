@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useRef } from "react";
+import { usePageSizeState } from "@/hooks/usePageSizeState";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useAppSelector } from "@/hooks/useAppSelector";
 import { selectToken } from "@/store/selectors/authSelectors";
@@ -63,7 +64,6 @@ import { useNavVisibilityContextOrNull } from "@/contexts/NavVisibilityContext";
 import { useFormCustomization } from "@/contexts/FormCustomizationContext";
 import { useTableCustomization } from "@/contexts/TableCustomizationContext";
 import {
-  getStoredTablePageSize,
   setStoredTablePageSize,
   hasStoredTablePageSize,
 } from "@/utils/tablePaginationStorage";
@@ -132,9 +132,7 @@ export function ItemsListPage({ initialOrgId, onOrgChange }: ItemsListPageProps 
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, [categoryFilterOpen]);
   const tableCustom = useTableCustomization("items");
-  const [size, setSize] = useState(() =>
-    getStoredTablePageSize("items", tableCustom.pageSize || DEFAULT_PAGE_SIZE, [10, 15, 25, 50, 100])
-  );
+  const [size, setSize] = usePageSizeState("items", tableCustom.pageSize || DEFAULT_PAGE_SIZE, [10, 15, 25, 50, 100]);
 
   useEffect(() => {
     if (!hasStoredTablePageSize("items") && tableCustom.pageSize && tableCustom.pageSize > 0) {

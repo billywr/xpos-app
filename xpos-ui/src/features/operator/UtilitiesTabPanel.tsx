@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { usePageSizeState } from "@/hooks/usePageSizeState";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useAppSelector } from "@/hooks/useAppSelector";
 import { selectToken } from "@/store/selectors/authSelectors";
@@ -30,7 +31,6 @@ import { formatAmount, formatAmountWithCommas } from "@/utils/formatCurrency";
 import { formatDate } from "@/utils/formatDate";
 import { generateUtilitiesPdf } from "@/utils/utilitiesPdf";
 import {
-  getStoredTablePageSize,
   setStoredTablePageSize,
 } from "@/utils/tablePaginationStorage";
 import { getApiErrorMessage } from "@/utils/apiError";
@@ -124,9 +124,7 @@ export function UtilitiesTabPanel({
   const [page, setPage] = useState(0);
   const DEFAULT_PAGE_SIZE = 50;
   const PAGE_SIZE_OPTIONS = [10, 25, 50, 100];
-  const [pageSize, setPageSize] = useState(() =>
-    getStoredTablePageSize("utilities", DEFAULT_PAGE_SIZE, PAGE_SIZE_OPTIONS)
-  );
+  const [pageSize, setPageSize] = usePageSizeState("utilities", DEFAULT_PAGE_SIZE, PAGE_SIZE_OPTIONS);
 
   // Modals state
   const [editingUtility, setEditingUtility] = useState<RecurringUtility | null>(null);

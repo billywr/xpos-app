@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { usePageSizeState } from "@/hooks/usePageSizeState";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useAppSelector } from "@/hooks/useAppSelector";
 import { selectToken } from "@/store/selectors/authSelectors";
@@ -28,7 +29,6 @@ import { useServerPaginatedTableSearch } from "@/hooks/useServerPaginatedTableSe
 import { getApiErrorMessage, getApiErrorRequestId } from "@/utils/apiError";
 import { useToast } from "@/contexts/ToastContext";
 import {
-  getStoredTablePageSize,
   setStoredTablePageSize,
 } from "@/utils/tablePaginationStorage";
 import { Plus, Pencil, Ban, Trash2 } from "lucide-react";
@@ -52,9 +52,7 @@ export function OrgsListPage() {
   const queryClient = useQueryClient();
   const toast = useToast();
   const [page, setPage] = useState(0);
-  const [size, setSize] = useState(() =>
-    getStoredTablePageSize("orgs", DEFAULT_PAGE_SIZE, [10, 25, 50, 100])
-  );
+  const [size, setSize] = usePageSizeState("orgs", DEFAULT_PAGE_SIZE, [10, 25, 50, 100]);
   const [slideOpen, setSlideOpen] = useState(false);
   const [editingOrg, setEditingOrg] = useState<Org | null>(null);
   const [confirmDeactivate, setConfirmDeactivate] = useState<Org | null>(null);

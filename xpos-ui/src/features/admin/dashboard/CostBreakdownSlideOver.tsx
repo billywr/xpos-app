@@ -1,4 +1,5 @@
 import { useState, useMemo, useEffect } from "react";
+import { usePageSizeState } from "@/hooks/usePageSizeState";
 import {
   Search,
   X,
@@ -19,7 +20,6 @@ import { formatDate } from "@/utils/formatDate";
 import { formatMonthYear, getUtilityStatus } from "@/features/operator/UtilitiesTabPanel";
 import { cn } from "@/utils/cn";
 import {
-  getStoredTablePageSize,
   setStoredTablePageSize,
 } from "@/utils/tablePaginationStorage";
 
@@ -52,9 +52,7 @@ export function CostBreakdownSlideOver({
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
   const [expensePage, setExpensePage] = useState(0);
-  const [expensePageSize, setExpensePageSize] = useState(() =>
-    getStoredTablePageSize("cost-breakdown", 20, [10, 20, 50, 100])
-  );
+  const [expensePageSize, setExpensePageSize] = usePageSizeState("cost-breakdown", 20, [10, 20, 50, 100]);
 
   const totalOpexAndUtilities = expenseTotal + utilitiesTotal;
 

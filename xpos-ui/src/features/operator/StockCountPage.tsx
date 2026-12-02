@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { usePageSizeState } from "@/hooks/usePageSizeState";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { useAppSelector } from "@/hooks/useAppSelector";
@@ -32,7 +33,6 @@ import {
 import { formatDateTime } from "@/utils/formatDate";
 import { useDataTable } from "@/hooks/useDataTable";
 import {
-  getStoredTablePageSize,
   setStoredTablePageSize,
 } from "@/utils/tablePaginationStorage";
 import { getApiErrorMessage, getApiErrorRequestId } from "@/utils/apiError";
@@ -66,9 +66,7 @@ export function StockCountPage() {
     ? navVisibility.getHeaderLabel(APP_NAME_KEY, "XPOS")
     : "XPOS";
   const [page, setPage] = useState(0);
-  const [size, setSize] = useState(() =>
-    getStoredTablePageSize("stock-counts", DEFAULT_PAGE_SIZE, PAGE_SIZE_OPTIONS)
-  );
+  const [size, setSize] = usePageSizeState("stock-counts", DEFAULT_PAGE_SIZE, PAGE_SIZE_OPTIONS);
   const [sessionToDelete, setSessionToDelete] =
     useState<StockCountSessionResponse | null>(null);
   const [pdfLoadingSessionId, setPdfLoadingSessionId] = useState<string | null>(

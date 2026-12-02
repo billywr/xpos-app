@@ -1,11 +1,11 @@
 import { Fragment, useState, useEffect } from "react";
+import { usePageSizeState } from "@/hooks/usePageSizeState";
 import { useQuery } from "@tanstack/react-query";
 import { useAppSelector } from "@/hooks/useAppSelector";
 import { selectToken } from "@/store/selectors/authSelectors";
 import { useAdminContextSelection } from "@/hooks/useAdminContextSelection";
 import { useTableCustomization } from "@/contexts/TableCustomizationContext";
 import {
-  getStoredTablePageSize,
   setStoredTablePageSize,
   hasStoredTablePageSize,
 } from "@/utils/tablePaginationStorage";
@@ -75,9 +75,7 @@ export function SalesListPage({ initialOrgId, initialBranchId }: SalesListPagePr
   } = useAdminContextSelection({ initialOrgId, initialBranchId });
   const tableCustom = useTableCustomization("sales");
   const [page, setPage] = useState(0);
-  const [size, setSize] = useState(() =>
-    getStoredTablePageSize("sales", tableCustom.pageSize || DEFAULT_PAGE_SIZE, [10, 25, 50, 100])
-  );
+  const [size, setSize] = usePageSizeState("sales", tableCustom.pageSize || DEFAULT_PAGE_SIZE, [10, 25, 50, 100]);
 
   useEffect(() => {
     if (!hasStoredTablePageSize("sales") && tableCustom.pageSize && tableCustom.pageSize > 0) {

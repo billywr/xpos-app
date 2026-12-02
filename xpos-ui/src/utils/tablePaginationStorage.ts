@@ -1,10 +1,48 @@
 /**
  * Persistence helpers for table pagination (page size / rows per page).
- * Preserves user-selected page sizes across browser refreshes and tab reloads,
- * and clears on logout.
+ *
+ * Resolution order for a table's page size:
+ * 1. User's per-table override (picked in the table's page-size dropdown), but only
+ *    while the admin default it was chosen under is still in effect.
+ * 2. Admin default configured in Settings → Tables & lists (registered by the
+ *    TableCustomizationProvider via {@link setAdminTablePageSizeDefaults}).
+ * 3. The page's hard-coded fallback.
+ *
+ * Overrides are strictly per table — choosing a size in one table never affects others.
+ * Cleared on logout.
  */
 
 const STORAGE_PREFIX = "xpos-table-page-size:";
+
+/**
+ * Maps pagination storage keys used by pages to table customization registry ids
+ * where the two differ.
+ */
+const STORAGE_KEY_TO_TABLE_ID: Record<string, string> = {
+  debts: "customer-debts",
+  "debts-panel": "customer-debts",
+  "expenses-panel": "misc-expenses",
+  utilities: "recurring-utilities",
+  "stock-taking-schedules": "stock-schedules",
+};
+
+let adminDefaults: Record<string, number> = {};
+
+/** Registers admin-configured default page sizes keyed by registry table id. */
+export function setAdminTablePageSizeDefaults(defaults: Record<string, number>): void {
+  adminDefaults = { ...defaults };
+}
+
+export function resolveTableIdForStorageKey(key?: string): string | undefined {
+  if (!key) return undefined;
+  return STORAGE_KEY_TO_TABLE_ID[key] ?? key;
+}
+
+/** Returns the admin default page size for a storage key, if one is registered. */
+export function getAdminTablePageSize(tableKey?: string): number | undefined {
+  const id = resolveTableIdForStorageKey(tableKey);
+  return id ? adminDefaults[id] : undefined;
+}
 
 function storageKey(key?: string): string {
   return key ? `${STORAGE_PREFIX}${key}` : `${STORAGE_PREFIX}global`;
@@ -26,82 +64,69 @@ function resolveClosestOption(size: number, sizeOptions: number[]): number {
   return closest;
 }
 
-function readStorageValue(key: string): number | null {
+interface StoredValue {
+  size: number;
+  base: number | null;
+}
+
+function readStorageValue(key: string): StoredValue | null {
   try {
     const raw = sessionStorage.getItem(key) ?? localStorage.getItem(key);
     if (!raw) return null;
-    const parsed = parseInt(raw, 10);
-    return !isNaN(parsed) && parsed > 0 ? parsed : null;
+    const [sizeRaw, baseRaw] = raw.split("@");
+    const size = parseInt(sizeRaw, 10);
+    if (isNaN(size) || size <= 0) return null;
+    const base = baseRaw ? parseInt(baseRaw, 10) : NaN;
+    return { size, base: isNaN(base) ? null : base };
   } catch {
     return null;
   }
 }
 
 /**
- * Returns whether a stored page size exists for the specific table or globally.
+ * Returns whether a user page-size override is stored for the table.
  */
 export function hasStoredTablePageSize(tableKey?: string): boolean {
-  try {
-    if (tableKey) {
-      const tableVal = readStorageValue(storageKey(tableKey));
-      if (tableVal !== null) return true;
-    }
-    const globalVal = readStorageValue(storageKey("global"));
-    return globalVal !== null;
-  } catch {
-    return false;
-  }
+  if (!tableKey) return false;
+  return readStorageValue(storageKey(tableKey)) !== null;
 }
 
 /**
- * Get stored page size for a table or global fallback.
+ * Get the effective page size for a table.
  */
 export function getStoredTablePageSize(
   tableKey?: string,
   fallbackSize = 25,
   sizeOptions?: number[]
 ): number {
-  try {
-    let size: number | null = null;
-    if (tableKey) {
-      size = readStorageValue(storageKey(tableKey));
-    }
-    if (size === null) {
-      size = readStorageValue(storageKey("global"));
-    }
+  const clamp = (n: number) =>
+    sizeOptions && sizeOptions.length > 0 ? resolveClosestOption(n, sizeOptions) : n;
 
-    if (size !== null) {
-      if (sizeOptions && sizeOptions.length > 0) {
-        return resolveClosestOption(size, sizeOptions);
-      }
-      return size;
+  const admin = getAdminTablePageSize(tableKey);
+  if (tableKey) {
+    const stored = readStorageValue(storageKey(tableKey));
+    // An override only applies while the admin default it was made under is unchanged.
+    if (stored && (admin === undefined || stored.base === admin)) {
+      return clamp(stored.size);
     }
-  } catch {
-    // Storage unavailable
   }
-
+  if (admin !== undefined) return clamp(admin);
   return fallbackSize;
 }
 
 /**
- * Persist user-selected page size for a specific table and update global preference.
+ * Persist a user-selected page size for a specific table only.
  */
 export function setStoredTablePageSize(size: number, tableKey?: string): void {
   if (typeof size !== "number" || isNaN(size) || size <= 0) return;
+  if (!tableKey || tableKey === "global") return;
 
-  const val = String(size);
+  const admin = getAdminTablePageSize(tableKey);
+  const val = admin !== undefined ? `${size}@${admin}` : String(size);
   try {
-    // Always update global system-wide preference
-    const globalKey = storageKey("global");
-    sessionStorage.setItem(globalKey, val);
-    localStorage.setItem(globalKey, val);
-
-    // If specific table key is provided, store table-specific override
-    if (tableKey && tableKey !== "global") {
-      const specificKey = storageKey(tableKey);
-      sessionStorage.setItem(specificKey, val);
-      localStorage.setItem(specificKey, val);
-    }
+    const specificKey = storageKey(tableKey);
+    sessionStorage.setItem(specificKey, val);
+    localStorage.setItem(specificKey, val);
   } catch {
     // Storage unavailable
   }

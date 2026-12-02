@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo } from "react";
+import { usePageSizeState } from "@/hooks/usePageSizeState";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { useAppSelector } from "@/hooks/useAppSelector";
@@ -40,7 +41,6 @@ import { ClipboardList, Plus, Loader2, Trash2, Download } from "lucide-react";
 import { PageHeader } from "@/components/PageHeader";
 import { SearchableSelect } from "@/components/SearchableSelect";
 import {
-  getStoredTablePageSize,
   setStoredTablePageSize,
 } from "@/utils/tablePaginationStorage";
 
@@ -64,9 +64,7 @@ export function StockCountSessionsPage() {
   const [selectedOrgId, setSelectedOrgId] = useState<string>("");
   const [selectedBranchId, setSelectedBranchId] = useState<string>("");
   const [page, setPage] = useState(0);
-  const [size, setSize] = useState(() =>
-    getStoredTablePageSize("stock-count-sessions", DEFAULT_PAGE_SIZE, [10, 25, 50, 100])
-  );
+  const [size, setSize] = usePageSizeState("stock-count-sessions", DEFAULT_PAGE_SIZE, [10, 25, 50, 100]);
   const [sessionToDelete, setSessionToDelete] =
     useState<StockCountSessionResponse | null>(null);
   const [pdfLoadingSessionId, setPdfLoadingSessionId] = useState<string | null>(

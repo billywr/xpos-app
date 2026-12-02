@@ -1,6 +1,6 @@
 import { useCallback, useState } from "react";
+import { usePageSizeState } from "@/hooks/usePageSizeState";
 import {
-  getStoredTablePageSize,
   setStoredTablePageSize,
 } from "@/utils/tablePaginationStorage";
 
@@ -18,9 +18,7 @@ export function useTablePagination({
   initialPage = 0,
 }: UseTablePaginationOptions = {}) {
   const [page, setPage] = useState(initialPage);
-  const [pageSize, setPageSizeState] = useState(() =>
-    getStoredTablePageSize(tableKey, defaultPageSize, sizeOptions)
-  );
+  const [pageSize, setPageSizeState] = usePageSizeState(tableKey ?? "", defaultPageSize, sizeOptions);
 
   const handlePageChange = useCallback((newPage: number) => {
     setPage(newPage);
