@@ -23,9 +23,11 @@ import {
   StatChip,
   TableSearchInput,
   tableBodyRow,
+  tableBodyRowZebra,
   tableRowNoHead,
   tableRowNoCell,
 } from "@/components/ui";
+import { useTableCustomization } from "@/contexts/TableCustomizationContext";
 import { SearchableSelect } from "@/components/SearchableSelect";
 import { formatAmount, formatAmountWithCommas } from "@/utils/formatCurrency";
 import { formatDate } from "@/utils/formatDate";
@@ -124,6 +126,7 @@ export function UtilitiesTabPanel({
   const [page, setPage] = useState(0);
   const DEFAULT_PAGE_SIZE = 50;
   const PAGE_SIZE_OPTIONS = [10, 25, 50, 100];
+  const tableCustom = useTableCustomization("recurring-utilities");
   const [pageSize, setPageSize] = usePageSizeState("utilities", DEFAULT_PAGE_SIZE, PAGE_SIZE_OPTIONS);
 
   // Modals state
@@ -504,25 +507,25 @@ export function UtilitiesTabPanel({
             <table className="w-full min-w-full divide-y divide-slate-200 dark:divide-slate-600 xl:min-w-[1100px]">
               <thead className="bg-slate-50 dark:bg-slate-700">
                 <tr>
-                  <TableRowNumberHead className={`${tableRowNoHead} hidden xl:table-cell`} />
-                  <th className="px-2 py-2 text-left text-xs font-semibold text-slate-700 sm:text-sm xl:px-6 xl:py-3 xl:text-xl dark:text-slate-300">
-                    Utility name
-                  </th>
-                  <th className="px-2 py-2 text-left text-xs font-semibold text-slate-700 sm:text-sm xl:px-6 xl:py-3 xl:text-xl dark:text-slate-300">
-                    Amount
-                  </th>
-                  <th className="px-2 py-2 text-left text-xs font-semibold text-slate-700 sm:text-sm xl:px-6 xl:py-3 xl:text-xl dark:text-slate-300">
-                    Effective from
-                  </th>
-                  <th className="px-2 py-2 text-left text-xs font-semibold text-slate-700 sm:text-sm xl:px-6 xl:py-3 xl:text-xl dark:text-slate-300">
-                    Effective to
-                  </th>
-                  <th className="px-2 py-2 text-left text-xs font-semibold text-slate-700 sm:text-sm xl:px-6 xl:py-3 xl:text-xl dark:text-slate-300">
-                    Status
-                  </th>
-                  <th className="px-2 py-2 text-right text-xs font-semibold text-slate-700 sm:text-sm xl:px-6 xl:py-3 xl:text-xl dark:text-slate-300">
-                    Actions
-                  </th>
+                  {tableCustom.showRowNumbers && (
+                    <TableRowNumberHead className={`${tableRowNoHead} ${tableCustom.densityStyles.th} hidden xl:table-cell`} />
+                  )}
+                  {tableCustom.visibleColumns.map((col) => {
+                    const alignCls =
+                      col.align === "right"
+                        ? "text-right"
+                        : col.align === "center"
+                          ? "text-center"
+                          : "text-left";
+                    return (
+                      <th
+                        key={col.key}
+                        className={`${tableCustom.densityStyles.th} ${alignCls} font-semibold text-slate-700 dark:text-slate-300`}
+                      >
+                        {col.label}
+                      </th>
+                    );
+                  })}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200 dark:divide-slate-600">
@@ -530,103 +533,136 @@ export function UtilitiesTabPanel({
                   <tr
                     key={u.id}
                     className={cn(
-                      tableBodyRow,
+                      `${tableBodyRow} ${tableCustom.zebraStriping && (idx) % 2 === 1 ? tableBodyRowZebra : ""}`,
                       !u.active && "opacity-60 bg-slate-50/50 dark:bg-slate-900/40"
                     )}
                   >
-                    <TableRowNumberCell
-                      className={`${tableRowNoCell} hidden xl:table-cell`}
-                      page={page}
-                      pageSize={pageSize}
-                      indexInPage={idx}
-                    />
-                    <td className="px-2 py-1.5 text-xs font-bold text-slate-900 sm:text-sm xl:px-6 xl:py-2.5 xl:text-xl dark:text-white">
-                      <div className="flex items-center gap-2">
-                        <Building2 className="h-4 w-4 text-primary-500 shrink-0" />
-                        <span>{u.name}</span>
-                      </div>
-                      {u.notes && (
-                        <p className="mt-0.5 text-[11px] font-normal text-slate-400 dark:text-slate-500 truncate max-w-xs">
-                          {u.notes}
-                        </p>
-                      )}
-                    </td>
-                    <td className="px-2 py-1.5 text-left text-xs font-semibold tabular-nums text-slate-700 sm:text-sm xl:px-6 xl:py-2.5 xl:text-xl dark:text-slate-300">
-                      {formatAmount(Number(u.amount))}
-                    </td>
-                    <td className="px-2 py-1.5 text-left text-xs text-slate-700 sm:text-sm xl:px-6 xl:py-2.5 xl:text-xl dark:text-slate-300">
-                      {(() => {
-                        const effectiveDate =
-                          u.effectiveFrom ||
-                          (u.createdAt ? u.createdAt.slice(0, 10) : undefined);
-                        if (!effectiveDate) {
-                          return <span className="text-slate-400 dark:text-slate-500">—</span>;
-                        }
-                        return (
-                          <span className="font-medium text-slate-900 dark:text-slate-100">
-                            {formatDate(effectiveDate)}
-                          </span>
-                        );
-                      })()}
-                    </td>
-                    <td className="px-2 py-1.5 text-left text-xs text-slate-700 sm:text-sm xl:px-6 xl:py-2.5 xl:text-xl dark:text-slate-300">
-                      {u.effectiveTo ? (
-                        <span className="font-medium text-slate-900 dark:text-slate-100">
-                          {formatDate(u.effectiveTo)}
-                        </span>
-                      ) : (
-                        <span className="text-slate-400 dark:text-slate-500">—</span>
-                      )}
-                    </td>
-                    <td className="px-2 py-1.5 sm:px-6 sm:py-2.5">
-                      {(() => {
-                        const status = getUtilityStatus(u);
-                        return (
-                          <span
-                            className={cn(
-                              "inline-flex justify-start rounded-full px-2.5 py-0.5 text-left text-[11px] font-medium sm:text-xs",
-                              status.className
-                            )}
-                          >
-                            {status.label}
-                          </span>
-                        );
-                      })()}
-                    </td>
-                    <td className="px-2 py-1.5 text-right sm:px-6 sm:py-2.5">
-                      <div className="flex items-center justify-end gap-1">
-                        <button
-                          type="button"
-                          onClick={() => openEdit(u)}
-                          className="rounded p-1 text-slate-500 transition hover:bg-slate-100 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-slate-700 dark:hover:text-slate-200"
-                          title="Edit utility"
-                        >
-                          <Pencil className="h-3.5 w-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => toggleActiveMutation.mutate({ id: u.id, active: !u.active })}
-                          disabled={toggleActiveMutation.isPending}
-                          className={cn(
-                            "rounded p-1 transition",
-                            u.active
-                              ? "text-emerald-600 hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-950/30"
-                              : "text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700"
-                          )}
-                          title={u.active ? "Pause / Deactivate" : "Activate"}
-                        >
-                          <Power className="h-3.5 w-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setDeletingUtility(u)}
-                          className="rounded p-1 text-rose-500 transition hover:bg-rose-50 hover:text-rose-700 dark:text-rose-400 dark:hover:bg-rose-950/30"
-                          title="Delete utility"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
-                    </td>
+                    {tableCustom.showRowNumbers && (
+                      <TableRowNumberCell
+                        className={`${tableRowNoCell} ${tableCustom.densityStyles.td} hidden xl:table-cell`}
+                        page={page}
+                        pageSize={pageSize}
+                        indexInPage={idx}
+                      />
+                    )}
+                    {tableCustom.visibleColumns.map((col) => {
+                      const alignCls =
+                        col.align === "right"
+                          ? "text-right"
+                          : col.align === "center"
+                            ? "text-center"
+                            : "text-left";
+                      const tdBase = `${tableCustom.densityStyles.td} ${alignCls}`;
+                      switch (col.key) {
+                        case "name":
+                          return (
+                            <td key={col.key} className={`${tdBase} font-bold text-slate-900 dark:text-white`}>
+                              <div className="flex items-center gap-2">
+                                <Building2 className="h-4 w-4 text-primary-500 shrink-0" />
+                                <span>{u.name}</span>
+                              </div>
+                              {u.notes && (
+                                <p className="mt-0.5 text-[11px] font-normal text-slate-400 dark:text-slate-500 truncate max-w-xs">
+                                  {u.notes}
+                                </p>
+                              )}
+                            </td>
+                          );
+                        case "amount":
+                          return (
+                            <td key={col.key} className={`${tdBase} font-semibold tabular-nums text-slate-700 dark:text-slate-300`}>
+                              {formatAmount(Number(u.amount))}
+                            </td>
+                          );
+                        case "effectiveFrom":
+                          return (
+                            <td key={col.key} className={`${tdBase} text-slate-700 dark:text-slate-300`}>
+                              {(() => {
+                                const effectiveDate =
+                                  u.effectiveFrom ||
+                                  (u.createdAt ? u.createdAt.slice(0, 10) : undefined);
+                                if (!effectiveDate) {
+                                  return <span className="text-slate-400 dark:text-slate-500">—</span>;
+                                }
+                                return (
+                                  <span className="font-medium text-slate-900 dark:text-slate-100">
+                                    {formatDate(effectiveDate)}
+                                  </span>
+                                );
+                              })()}
+                            </td>
+                          );
+                        case "effectiveTo":
+                          return (
+                            <td key={col.key} className={`${tdBase} text-slate-700 dark:text-slate-300`}>
+                              {u.effectiveTo ? (
+                                <span className="font-medium text-slate-900 dark:text-slate-100">
+                                  {formatDate(u.effectiveTo)}
+                                </span>
+                              ) : (
+                                <span className="text-slate-400 dark:text-slate-500">—</span>
+                              )}
+                            </td>
+                          );
+                        case "status":
+                          return (
+                            <td key={col.key} className={tdBase}>
+                              {(() => {
+                                const status = getUtilityStatus(u);
+                                return (
+                                  <span
+                                    className={cn(
+                                      "inline-flex justify-start rounded-full px-2.5 py-0.5 text-left text-[11px] font-medium sm:text-xs",
+                                      status.className
+                                    )}
+                                  >
+                                    {status.label}
+                                  </span>
+                                );
+                              })()}
+                            </td>
+                          );
+                        case "actions":
+                          return (
+                            <td key={col.key} className={tdBase}>
+                              <div className={cn("flex items-center gap-1", col.align === "right" ? "justify-end" : col.align === "center" ? "justify-center" : "justify-start")}>
+                                <button
+                                  type="button"
+                                  onClick={() => openEdit(u)}
+                                  className="rounded p-1 text-slate-500 transition hover:bg-slate-100 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-slate-700 dark:hover:text-slate-200"
+                                  title="Edit utility"
+                                >
+                                  <Pencil className="h-3.5 w-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => toggleActiveMutation.mutate({ id: u.id, active: !u.active })}
+                                  disabled={toggleActiveMutation.isPending}
+                                  className={cn(
+                                    "rounded p-1 transition",
+                                    u.active
+                                      ? "text-emerald-600 hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-950/30"
+                                      : "text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700"
+                                  )}
+                                  title={u.active ? "Pause / Deactivate" : "Activate"}
+                                >
+                                  <Power className="h-3.5 w-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setDeletingUtility(u)}
+                                  className="rounded p-1 text-rose-500 transition hover:bg-rose-50 hover:text-rose-700 dark:text-rose-400 dark:hover:bg-rose-950/30"
+                                  title="Delete utility"
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                </button>
+                              </div>
+                            </td>
+                          );
+                        default:
+                          return null;
+                      }
+                    })}
                   </tr>
                 ))}
               </tbody>

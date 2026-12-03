@@ -27,12 +27,14 @@ import {
   TableSkeleton,
   FormLabel,
   tableBodyRow,
+  tableBodyRowZebra,
   tableStickyHeadCell,
   tableHeadCell,
   tableBodyCell,
   tableStickyFirstBody,
   tableEmptyCell,
 } from "@/components/ui";
+import { useTableCustomization } from "@/contexts/TableCustomizationContext";
 import { useQueryDisplay } from "@/hooks/useQueryDisplay";
 import { useServerPaginatedTableSearch } from "@/hooks/useServerPaginatedTableSearch";
 import { getApiErrorMessage, getApiErrorRequestId } from "@/utils/apiError";
@@ -55,10 +57,13 @@ const BUSINESS_SORT = {
   kraPin: (row: Business) => row.kraPin ?? "",
 };
 
+const alignClass = (a: "left" | "center" | "right") =>
+  a === "right" ? "text-right" : a === "center" ? "text-center" : "text-left";
 export function BusinessesListPage({ initialOrgId }: BusinessesListPageProps = {}) {
   const token = useAppSelector(selectToken);
   const queryClient = useQueryClient();
   const toast = useToast();
+  const tableCustom = useTableCustomization("businesses");
   const [selectedOrgId, setSelectedOrgId] = useState<string>(initialOrgId ?? "");
   const [page, setPage] = useState(0);
   const [size, setSize] = usePageSizeState("businesses", DEFAULT_PAGE_SIZE, [10, 25, 50, 100]);
@@ -192,6 +197,11 @@ export function BusinessesListPage({ initialOrgId }: BusinessesListPageProps = {
   const showKraPinCol = useMemo(
     () => filteredBusinesses.some((b: Business) => !!b.kraPin && b.kraPin.trim() !== "" && b.kraPin !== "—"),
     [filteredBusinesses]
+  );
+
+  const businessColumns = useMemo(
+    () => tableCustom.visibleColumns.filter((c) => c.key !== "kraPin" || showKraPinCol),
+    [tableCustom.visibleColumns, showKraPinCol]
   );
 
   useEffect(() => {
@@ -356,43 +366,31 @@ export function BusinessesListPage({ initialOrgId }: BusinessesListPageProps = {
               <table className="w-full divide-y divide-slate-200 dark:divide-slate-700" style={{ minWidth: "360px" }}>
                 <thead className="bg-slate-50 dark:bg-slate-700">
                   <tr>
-                    <TableRowNumberHead />
-                    <SortableTableHead
-                      columnKey="legalName"
-                      label="Legal name"
-                      sortColumn={sortColumn}
-                      sortDirection={sortDirection}
-                      onSort={toggleSort}
-                      className={`${tableStickyHeadCell} ${tableHeadCell}`}
-                    />
-                    {showKraPinCol && (
+                    {tableCustom.showRowNumbers && (
+                      <TableRowNumberHead className={tableCustom.densityStyles.th} />
+                    )}
+                    {businessColumns.map((col) => (
                       <SortableTableHead
-                        columnKey="kraPin"
-                        label="KRA PIN"
+                        key={col.key}
+                        columnKey={col.key}
+                        label={col.label}
+                        align={col.align}
                         sortColumn={sortColumn}
                         sortDirection={sortDirection}
                         onSort={toggleSort}
-                        className={tableHeadCell}
+                        sortable={col.sortable}
+                        className={`${col.key === "legalName" ? tableStickyHeadCell : ""} ${tableHeadCell} ${tableCustom.densityStyles.th}`}
                       />
-                    )}
-                    <SortableTableHead
-                      columnKey="actions"
-                      label="Actions"
-                      sortColumn={sortColumn}
-                      sortDirection={sortDirection}
-                      onSort={toggleSort}
-                      sortable={false}
-                      className={tableHeadCell}
-                    />
+                    ))}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200 dark:divide-slate-700">
                   {isInitialLoad ? (
-                    <TableSkeleton columns={5} />
+                    <TableSkeleton columns={(tableCustom.showRowNumbers ? 1 : 0) + businessColumns.length} />
                   ) : filteredBusinesses.length === 0 ? (
                     <tr>
                       <td
-                        colSpan={3+ (showKraPinCol ? 1 : 0)}
+                        colSpan={(tableCustom.showRowNumbers ? 1 : 0) + businessColumns.length}
                         className={tableEmptyCell}
                       >
                         {businesses.length === 0 ? "No businesses yet. Add one to use when creating branches." : "No results match your search."}
@@ -402,36 +400,52 @@ export function BusinessesListPage({ initialOrgId }: BusinessesListPageProps = {
                     filteredBusinesses.map((business: Business, index) => (
                       <tr
                         key={business.id}
-                        className={tableBodyRow}
+                        className={`${tableBodyRow} ${tableCustom.zebraStriping && index % 2 === 1 ? tableBodyRowZebra : ""}`}
                       >
-                    <TableRowNumberCell page={page} pageSize={size} indexInPage={index} />
-                        <td className={tableStickyFirstBody}>
-                          {business.legalName}
-                        </td>
-                        {showKraPinCol && (
-                          <td className={tableBodyCell}>
-                            {business.kraPin ?? "—"}
-                          </td>
+                        {tableCustom.showRowNumbers && (
+                          <TableRowNumberCell page={page} pageSize={size} indexInPage={index} className={tableCustom.densityStyles.td} />
                         )}
-                        <td className={tableBodyCell}>
-                          <div className="flex justify-start gap-2">
-                            <IconButton
-                              onClick={() => openEdit(business)}
-                              title={`Edit ${business.legalName}`}
-                              aria-label={`Edit ${business.legalName}`}
-                            >
-                              <Pencil className="h-4 w-4" />
-                            </IconButton>
-                            <IconButton
-                              variant="danger"
-                              onClick={() => setConfirmDelete(business)}
-                              title={`Delete ${business.legalName}`}
-                              aria-label={`Delete ${business.legalName}`}
-                            >
-                              <Trash2 className="h-4 w-4" />
-                            </IconButton>
-                          </div>
-                        </td>
+                        {businessColumns.map((col) => {
+                          const align = alignClass(col.align);
+                          switch (col.key) {
+                            case "legalName":
+                              return (
+                                <td key={col.key} className={`${tableStickyFirstBody} ${tableCustom.densityStyles.td} ${align}`}>
+                                  {business.legalName}
+                                </td>
+                              );
+                            case "kraPin":
+                              return (
+                                <td key={col.key} className={`${tableBodyCell} ${tableCustom.densityStyles.td} ${align}`}>
+                                  {business.kraPin ?? "—"}
+                                </td>
+                              );
+                            case "actions":
+                              return (
+                                <td key={col.key} className={`${tableBodyCell} ${tableCustom.densityStyles.td} ${align}`}>
+                                  <div className="flex justify-start gap-2">
+                                    <IconButton
+                                      onClick={() => openEdit(business)}
+                                      title={`Edit ${business.legalName}`}
+                                      aria-label={`Edit ${business.legalName}`}
+                                    >
+                                      <Pencil className="h-4 w-4" />
+                                    </IconButton>
+                                    <IconButton
+                                      variant="danger"
+                                      onClick={() => setConfirmDelete(business)}
+                                      title={`Delete ${business.legalName}`}
+                                      aria-label={`Delete ${business.legalName}`}
+                                    >
+                                      <Trash2 className="h-4 w-4" />
+                                    </IconButton>
+                                  </div>
+                                </td>
+                              );
+                            default:
+                              return <td key={col.key} className={`${tableBodyCell} ${tableCustom.densityStyles.td}`} />;
+                          }
+                        })}
                       </tr>
                     ))
                   )}

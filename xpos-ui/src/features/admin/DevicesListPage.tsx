@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo } from "react";
 import { usePageSizeState } from "@/hooks/usePageSizeState";
+import { useTableCustomization } from "@/contexts/TableCustomizationContext";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useAppSelector } from "@/hooks/useAppSelector";
 import { selectToken } from "@/store/selectors/authSelectors";
@@ -30,6 +31,8 @@ import {
   TableSkeleton,
   FormLabel,
   tableBodyRow,
+  tableBodyRowZebra,
+  tableStickyHeadCell,
   tableHeadCell,
   tableBodyCell,
   tableStickyFirstBody,
@@ -58,6 +61,7 @@ const DEVICE_SORT = {
 };
 
 export function DevicesListPage({ initialOrgId }: DevicesListPageProps = {}) {
+  const tableCustom = useTableCustomization("devices");
   const token = useAppSelector(selectToken);
   const queryClient = useQueryClient();
   const toast = useToast();
@@ -371,41 +375,39 @@ export function DevicesListPage({ initialOrgId }: DevicesListPageProps = {}) {
               <table className="min-w-full divide-y divide-slate-200 dark:divide-slate-700">
                 <thead className="bg-slate-50 dark:bg-slate-700">
                   <tr>
-                    <TableRowNumberHead />
-                    <SortableTableHead
-                      columnKey="deviceId"
-                      label="Device ID"
-                      sortColumn={sortColumn}
-                      sortDirection={sortDirection}
-                      onSort={toggleSort}
-                      className={tableHeadCell}
-                    />
-                    <SortableTableHead
-                      columnKey="status"
-                      label="Status"
-                      sortColumn={sortColumn}
-                      sortDirection={sortDirection}
-                      onSort={toggleSort}
-                      className={tableHeadCell}
-                    />
-                    <SortableTableHead
-                      columnKey="actions"
-                      label="Actions"
-                      sortColumn={sortColumn}
-                      sortDirection={sortDirection}
-                      onSort={toggleSort}
-                      sortable={false}
-                      className={tableHeadCell}
-                    />
+                    {tableCustom.showRowNumbers && (
+                      <TableRowNumberHead className={tableCustom.densityStyles.th} />
+                    )}
+                    {tableCustom.visibleColumns.map((col, colIdx) => {
+                      const alignCls =
+                        col.align === "right"
+                          ? "text-right"
+                          : col.align === "center"
+                            ? "text-center"
+                            : "text-left";
+                      const isSticky = colIdx === 0 || col.key === "deviceId";
+                      return (
+                        <SortableTableHead
+                          key={col.key}
+                          columnKey={col.key}
+                          label={col.label}
+                          sortColumn={sortColumn}
+                          sortDirection={sortDirection}
+                          onSort={toggleSort}
+                          sortable={col.sortable !== false}
+                          className={`${isSticky ? tableStickyHeadCell : ""} ${tableHeadCell} ${tableCustom.densityStyles.th} ${alignCls}`}
+                        />
+                      );
+                    })}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200 dark:divide-slate-700">
                   {isInitialLoad ? (
-                    <TableSkeleton columns={6} />
+                    <TableSkeleton columns={(tableCustom.showRowNumbers ? 1 : 0) + tableCustom.visibleColumns.length} />
                   ) : filteredDevices.length === 0 ? (
                     <tr>
                       <td
-                        colSpan={4}
+                        colSpan={(tableCustom.showRowNumbers ? 1 : 0) + tableCustom.visibleColumns.length}
                         className={tableEmptyCell}
                       >
                         {devices.length === 0 ? "No devices registered yet. Register a device to get started." : "No results match your search."}
@@ -415,45 +417,70 @@ export function DevicesListPage({ initialOrgId }: DevicesListPageProps = {}) {
                     filteredDevices.map((device: DeviceRegistration, index) => (
                       <tr
                         key={device.id}
-                        className={tableBodyRow}
+                        className={`${tableBodyRow} ${tableCustom.zebraStriping && (index) % 2 === 1 ? tableBodyRowZebra : ""}`}
                       >
-                    <TableRowNumberCell page={page} pageSize={size} indexInPage={index} />
-                        <td className={tableStickyFirstBody}>
-                          {device.deviceId}
-                        </td>
-                        <td className={tableBodyCell}>
-                          <Badge status={device.status}>{device.status}</Badge>
-                        </td>
-                        <td className={tableBodyCell}>
-                          <div className="flex justify-start gap-2">
-                            {device.status !== "ACTIVE" && (
-                              <IconButton
-                                onClick={() => setConfirmActivate(device)}
-                                title={`Activate ${device.deviceId}`}
-                                aria-label={`Activate ${device.deviceId}`}
-                              >
-                                <Power className="h-4 w-4" />
-                              </IconButton>
-                            )}
-                            {device.status === "ACTIVE" && (
-                              <IconButton
-                                onClick={() => setConfirmDeactivate(device)}
-                                title={`Deactivate ${device.deviceId}`}
-                                aria-label={`Deactivate ${device.deviceId}`}
-                              >
-                                <PowerOff className="h-4 w-4" />
-                              </IconButton>
-                            )}
-                            <IconButton
-                              variant="danger"
-                              onClick={() => setConfirmDelete(device)}
-                              title={`Delete ${device.deviceId}`}
-                              aria-label={`Delete ${device.deviceId}`}
-                            >
-                              <Trash2 className="h-4 w-4" />
-                            </IconButton>
-                          </div>
-                        </td>
+                        {tableCustom.showRowNumbers && (
+                          <TableRowNumberCell page={page} pageSize={size} indexInPage={index} className={tableCustom.densityStyles.td} />
+                        )}
+                        {tableCustom.visibleColumns.map((col, colIdx) => {
+                          const alignCls =
+                            col.align === "right"
+                              ? "text-right"
+                              : col.align === "center"
+                                ? "text-center"
+                                : "text-left";
+                          const isSticky = colIdx === 0 || col.key === "deviceId";
+                          const cellCls = `${isSticky ? tableStickyFirstBody : tableBodyCell} ${tableCustom.densityStyles.td} ${alignCls}`;
+                          switch (col.key) {
+                            case "deviceId":
+                              return (
+                                <td key={col.key} className={cellCls}>
+                                  {device.deviceId}
+                                </td>
+                              );
+                            case "status":
+                              return (
+                                <td key={col.key} className={cellCls}>
+                                  <Badge status={device.status}>{device.status}</Badge>
+                                </td>
+                              );
+                            case "actions":
+                              return (
+                                <td key={col.key} className={cellCls}>
+                                  <div className="flex justify-start gap-2">
+                                    {device.status !== "ACTIVE" && (
+                                      <IconButton
+                                        onClick={() => setConfirmActivate(device)}
+                                        title={`Activate ${device.deviceId}`}
+                                        aria-label={`Activate ${device.deviceId}`}
+                                      >
+                                        <Power className="h-4 w-4" />
+                                      </IconButton>
+                                    )}
+                                    {device.status === "ACTIVE" && (
+                                      <IconButton
+                                        onClick={() => setConfirmDeactivate(device)}
+                                        title={`Deactivate ${device.deviceId}`}
+                                        aria-label={`Deactivate ${device.deviceId}`}
+                                      >
+                                        <PowerOff className="h-4 w-4" />
+                                      </IconButton>
+                                    )}
+                                    <IconButton
+                                      variant="danger"
+                                      onClick={() => setConfirmDelete(device)}
+                                      title={`Delete ${device.deviceId}`}
+                                      aria-label={`Delete ${device.deviceId}`}
+                                    >
+                                      <Trash2 className="h-4 w-4" />
+                                    </IconButton>
+                                  </div>
+                                </td>
+                              );
+                            default:
+                              return null;
+                          }
+                        })}
                       </tr>
                     ))
                   )}

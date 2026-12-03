@@ -25,11 +25,13 @@ import {
   TableRowNumberCell,
   TableSearchInput,
   tableBodyRow,
+  tableBodyRowZebra,
   tableStickyHeadCell,
   tableHeadCell,
   tableBodyCell,
   tableStickyFirstBody,
 } from "@/components/ui";
+import { useTableCustomization } from "@/contexts/TableCustomizationContext";
 import { formatDateTime } from "@/utils/formatDate";
 import { useDataTable } from "@/hooks/useDataTable";
 import { getApiErrorMessage, getApiErrorRequestId } from "@/utils/apiError";
@@ -54,6 +56,7 @@ const STOCK_COUNT_SESSION_SORT = {
 
 export function StockCountSessionsPage() {
   const token = useAppSelector(selectToken);
+  const tableCustom = useTableCustomization("stock-count-sessions");
   const queryClient = useQueryClient();
   const toast = useToast();
   const navigate = useNavigate();
@@ -338,104 +341,117 @@ export function StockCountSessionsPage() {
                   <table className="w-full divide-y divide-slate-200 dark:divide-slate-600" style={{ minWidth: "600px" }}>
                   <thead className="bg-slate-50 dark:bg-slate-700">
                     <tr className="bg-slate-50 dark:bg-slate-700/50">
-                      <TableRowNumberHead />
-                      <SortableTableHead
-                        columnKey="startedAt"
-                        label="Started"
-                        sortColumn={sortColumn}
-                        sortDirection={sortDirection}
-                        onSort={toggleSort}
-                        className={`${tableStickyHeadCell} ${tableHeadCell}`}
-                      />
-                      <SortableTableHead
-                        columnKey="sourceType"
-                        label="Source"
-                        sortColumn={sortColumn}
-                        sortDirection={sortDirection}
-                        onSort={toggleSort}
-                        className={tableHeadCell}
-                      />
-                      <SortableTableHead
-                        columnKey="lines"
-                        label="Lines"
-                        sortColumn={sortColumn}
-                        sortDirection={sortDirection}
-                        onSort={toggleSort}
-                        className={tableHeadCell}
-                      />
-                      <SortableTableHead
-                        columnKey="status"
-                        label="Status"
-                        sortColumn={sortColumn}
-                        sortDirection={sortDirection}
-                        onSort={toggleSort}
-                        className={tableHeadCell}
-                      />
-                      <SortableTableHead
-                        columnKey="actions"
-                        label="Actions"
-                        sortColumn={sortColumn}
-                        sortDirection={sortDirection}
-                        onSort={toggleSort}
-                        sortable={false}
-                        className={tableHeadCell}
-                      />
+                      {tableCustom.showRowNumbers && (
+                        <TableRowNumberHead className={tableCustom.densityStyles.th} />
+                      )}
+                      {tableCustom.visibleColumns.map((col, colIdx) => {
+                        const alignCls =
+                          col.align === "right"
+                            ? "text-right"
+                            : col.align === "center"
+                              ? "text-center"
+                              : "text-left";
+                        const isSticky = colIdx === 0 || col.key === "startedAt";
+                        return (
+                          <SortableTableHead
+                            key={col.key}
+                            columnKey={col.key}
+                            label={col.label}
+                            sortColumn={sortColumn}
+                            sortDirection={sortDirection}
+                            onSort={toggleSort}
+                            sortable={col.sortable !== false}
+                            className={`${isSticky ? tableStickyHeadCell : ""} ${tableHeadCell} ${tableCustom.densityStyles.th} ${alignCls}`}
+                          />
+                        );
+                      })}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-200 dark:divide-slate-600">
                     {filteredSessions.map((s, index) => (
                       <tr
                         key={s.id}
-                        className={tableBodyRow}
+                        className={`${tableBodyRow} ${tableCustom.zebraStriping && (index) % 2 === 1 ? tableBodyRowZebra : ""}`}
                       >
-                    <TableRowNumberCell page={page} pageSize={size} indexInPage={index} />
-                        <td className={tableStickyFirstBody}>
-                          {formatDateTime(s.startedAt)}
-                        </td>
-                        <td className={tableBodyCell}>
-                          {s.sourceType}
-                        </td>
-                        <td className={tableBodyCell}>
-                          {s.lines?.length ?? 0}
-                        </td>
-                        <td className={tableBodyCell}>
-                          <Badge status={s.status}>{s.status}</Badge>
-                        </td>
-                        <td className={tableBodyCell}>
-                          <div className="flex flex-wrap items-center gap-2">
-                            <button
-                              type="button"
-                              onClick={() => openSession(s)}
-                              className="rounded-lg px-3 py-1.5 text-sm font-medium text-primary-600 hover:bg-primary-50 dark:text-primary-400 dark:hover:bg-primary-900/30"
-                            >
-                              Open
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleDownloadPdf(s)}
-                              disabled={pdfLoadingSessionId === s.id}
-                              className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-600 disabled:opacity-50"
-                              aria-label="Download"
-                            >
-                              {pdfLoadingSessionId === s.id ? (
-                                <Loader2 className="h-4 w-4 animate-spin" />
-                              ) : (
-                                <Download className="h-4 w-4" />
-                              )}
-                              Download
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setSessionToDelete(s)}
-                              disabled={deleteMutation.isPending}
-                              className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-600 disabled:opacity-50"
-                              aria-label="Delete session"
-                            >
-                              <Trash2 className="h-4 w-4" />
-                              Delete
-                            </button>
-                          </div>
-                        </td>
+                        {tableCustom.showRowNumbers && (
+                          <TableRowNumberCell page={page} pageSize={size} indexInPage={index} className={tableCustom.densityStyles.td} />
+                        )}
+                        {tableCustom.visibleColumns.map((col, colIdx) => {
+                          const alignCls =
+                            col.align === "right"
+                              ? "text-right"
+                              : col.align === "center"
+                                ? "text-center"
+                                : "text-left";
+                          const isSticky = colIdx === 0 || col.key === "startedAt";
+                          const cellCls = `${isSticky ? tableStickyFirstBody : tableBodyCell} ${tableCustom.densityStyles.td} ${alignCls}`;
+                          switch (col.key) {
+                            case "startedAt":
+                              return (
+                                <td key={col.key} className={cellCls}>
+                                  {formatDateTime(s.startedAt)}
+                                </td>
+                              );
+                            case "sourceType":
+                              return (
+                                <td key={col.key} className={cellCls}>
+                                  {s.sourceType}
+                                </td>
+                              );
+                            case "lines":
+                              return (
+                                <td key={col.key} className={cellCls}>
+                                  {s.lines?.length ?? 0}
+                                </td>
+                              );
+                            case "status":
+                              return (
+                                <td key={col.key} className={cellCls}>
+                                  <Badge status={s.status}>{s.status}</Badge>
+                                </td>
+                              );
+                            case "actions":
+                              return (
+                                <td key={col.key} className={cellCls}>
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <button
+                                      type="button"
+                                      onClick={() => openSession(s)}
+                                      className="rounded-lg px-3 py-1.5 text-sm font-medium text-primary-600 hover:bg-primary-50 dark:text-primary-400 dark:hover:bg-primary-900/30"
+                                    >
+                                      Open
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleDownloadPdf(s)}
+                                      disabled={pdfLoadingSessionId === s.id}
+                                      className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-600 disabled:opacity-50"
+                                      aria-label="Download"
+                                    >
+                                      {pdfLoadingSessionId === s.id ? (
+                                        <Loader2 className="h-4 w-4 animate-spin" />
+                                      ) : (
+                                        <Download className="h-4 w-4" />
+                                      )}
+                                      Download
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => setSessionToDelete(s)}
+                                      disabled={deleteMutation.isPending}
+                                      className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-600 disabled:opacity-50"
+                                      aria-label="Delete session"
+                                    >
+                                      <Trash2 className="h-4 w-4" />
+                                      Delete
+                                    </button>
+                                  </div>
+                                </td>
+                              );
+                            default:
+                              return null;
+                          }
+                        })}
                       </tr>
                     ))}
                   </tbody>

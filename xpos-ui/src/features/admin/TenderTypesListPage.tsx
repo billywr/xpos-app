@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo } from "react";
+import { useTableCustomization } from "@/contexts/TableCustomizationContext";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useAppSelector } from "@/hooks/useAppSelector";
 import { selectToken } from "@/store/selectors/authSelectors";
@@ -26,6 +27,7 @@ import {
   TableSkeleton,
   FormLabel,
   tableBodyRow,
+  tableBodyRowZebra,
   tableStickyHeadCell,
   tableHeadCell,
   tableBodyCell,
@@ -40,6 +42,7 @@ import { Plus, Pencil, Trash2, CreditCard } from "lucide-react";
 import { SearchableSelect } from "@/components/SearchableSelect";
 
 export function TenderTypesListPage() {
+  const tableCustom = useTableCustomization("tender-types");
   const TENDER_TYPE_SORT = {
     code: (row: TenderType) => row.code,
     name: (row: TenderType) => row.name,
@@ -330,49 +333,39 @@ export function TenderTypesListPage() {
               <table className="w-full divide-y divide-slate-200 dark:divide-slate-700" style={{ minWidth: "480px" }}>
                 <thead className="bg-slate-50 dark:bg-slate-700">
                   <tr>
-                    <TableRowNumberHead />
-                    <SortableTableHead
-                      columnKey="code"
-                      label="Code"
-                      sortColumn={sortColumn}
-                      sortDirection={sortDirection}
-                      onSort={toggleSort}
-                      className={`${tableStickyHeadCell} ${tableHeadCell}`}
-                    />
-                    <SortableTableHead
-                      columnKey="name"
-                      label="Name"
-                      sortColumn={sortColumn}
-                      sortDirection={sortDirection}
-                      onSort={toggleSort}
-                      className={tableHeadCell}
-                    />
-                    <SortableTableHead
-                      columnKey="active"
-                      label="Active"
-                      sortColumn={sortColumn}
-                      sortDirection={sortDirection}
-                      onSort={toggleSort}
-                      className={tableHeadCell}
-                    />
-                    <SortableTableHead
-                      columnKey="actions"
-                      label="Actions"
-                      sortColumn={sortColumn}
-                      sortDirection={sortDirection}
-                      onSort={toggleSort}
-                      sortable={false}
-                      className={tableHeadCell}
-                    />
+                    {tableCustom.showRowNumbers && (
+                      <TableRowNumberHead className={tableCustom.densityStyles.th} />
+                    )}
+                    {tableCustom.visibleColumns.map((col, colIdx) => {
+                      const alignCls =
+                        col.align === "right"
+                          ? "text-right"
+                          : col.align === "center"
+                            ? "text-center"
+                            : "text-left";
+                      const isSticky = colIdx === 0 || col.key === "code";
+                      return (
+                        <SortableTableHead
+                          key={col.key}
+                          columnKey={col.key}
+                          label={col.label}
+                          sortColumn={sortColumn}
+                          sortDirection={sortDirection}
+                          onSort={toggleSort}
+                          sortable={col.sortable !== false}
+                          className={`${isSticky ? tableStickyHeadCell : ""} ${tableHeadCell} ${tableCustom.densityStyles.th} ${alignCls}`}
+                        />
+                      );
+                    })}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200 dark:divide-slate-700">
                   {isInitialLoad ? (
-                    <TableSkeleton columns={5} />
+                    <TableSkeleton columns={(tableCustom.showRowNumbers ? 1 : 0) + tableCustom.visibleColumns.length} />
                   ) : filteredTenderTypes.length === 0 ? (
                     <tr>
                       <td
-                        colSpan={5}
+                        colSpan={(tableCustom.showRowNumbers ? 1 : 0) + tableCustom.visibleColumns.length}
                         className={tableEmptyCell}
                       >
                         {tenderTypes.length === 0 ? "No tender types yet. Add one (e.g. Cash, M-Pesa) for payment options." : "No results match your search."}
@@ -382,39 +375,67 @@ export function TenderTypesListPage() {
                     filteredTenderTypes.map((tt: TenderType, index) => (
                       <tr
                         key={tt.id}
-                        className={tableBodyRow}
+                        className={`${tableBodyRow} ${tableCustom.zebraStriping && (index) % 2 === 1 ? tableBodyRowZebra : ""}`}
                       >
-                    <TableRowNumberCell page={0} pageSize={filteredTenderTypes.length || 1} indexInPage={index} />
-                        <td className={`${tableStickyFirstBody} font-mono`}>
-                          {tt.code}
-                        </td>
-                        <td className={tableBodyCell}>
-                          {tt.name}
-                        </td>
-                        <td className={tableBodyCell}>
-                          <Badge variant={tt.active ? "success" : "neutral"}>
-                            {tt.active ? "Yes" : "No"}
-                          </Badge>
-                        </td>
-                        <td className={tableBodyCell}>
-                          <div className="flex justify-start gap-2">
-                            <IconButton
-                              onClick={() => openEdit(tt)}
-                              title={`Edit ${tt.name}`}
-                              aria-label={`Edit ${tt.name}`}
-                            >
-                              <Pencil className="h-4 w-4" />
-                            </IconButton>
-                            <IconButton
-                              variant="danger"
-                              onClick={() => setConfirmDelete(tt)}
-                              title={`Delete ${tt.name}`}
-                              aria-label={`Delete ${tt.name}`}
-                            >
-                              <Trash2 className="h-4 w-4" />
-                            </IconButton>
-                          </div>
-                        </td>
+                        {tableCustom.showRowNumbers && (
+                          <TableRowNumberCell page={0} pageSize={filteredTenderTypes.length || 1} indexInPage={index} className={tableCustom.densityStyles.td} />
+                        )}
+                        {tableCustom.visibleColumns.map((col, colIdx) => {
+                          const alignCls =
+                            col.align === "right"
+                              ? "text-right"
+                              : col.align === "center"
+                                ? "text-center"
+                                : "text-left";
+                          const isSticky = colIdx === 0 || col.key === "code";
+                          const cellCls = `${isSticky ? tableStickyFirstBody : tableBodyCell} ${tableCustom.densityStyles.td} ${alignCls}`;
+                          switch (col.key) {
+                            case "code":
+                              return (
+                                <td key={col.key} className={`${cellCls} font-mono`}>
+                                  {tt.code}
+                                </td>
+                              );
+                            case "name":
+                              return (
+                                <td key={col.key} className={cellCls}>
+                                  {tt.name}
+                                </td>
+                              );
+                            case "active":
+                              return (
+                                <td key={col.key} className={cellCls}>
+                                  <Badge variant={tt.active ? "success" : "neutral"}>
+                                    {tt.active ? "Yes" : "No"}
+                                  </Badge>
+                                </td>
+                              );
+                            case "actions":
+                              return (
+                                <td key={col.key} className={cellCls}>
+                                  <div className="flex justify-start gap-2">
+                                    <IconButton
+                                      onClick={() => openEdit(tt)}
+                                      title={`Edit ${tt.name}`}
+                                      aria-label={`Edit ${tt.name}`}
+                                    >
+                                      <Pencil className="h-4 w-4" />
+                                    </IconButton>
+                                    <IconButton
+                                      variant="danger"
+                                      onClick={() => setConfirmDelete(tt)}
+                                      title={`Delete ${tt.name}`}
+                                      aria-label={`Delete ${tt.name}`}
+                                    >
+                                      <Trash2 className="h-4 w-4" />
+                                    </IconButton>
+                                  </div>
+                                </td>
+                              );
+                            default:
+                              return null;
+                          }
+                        })}
                       </tr>
                     ))
                   )}

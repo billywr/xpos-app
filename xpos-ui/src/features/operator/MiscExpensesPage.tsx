@@ -35,11 +35,11 @@ import {
   TableRowNumberCell,
   TableSearchInput,
   tableBodyRow,
+  tableBodyRowZebra,
   tableStickyHeadCell,
   tableHeadCell,
   tableBodyCell,
   tableStickyFirstBody,
-  tableBodyCellNum,
   DateInput,
 } from "@/components/ui";
 import { useServerPaginatedTableSearch } from "@/hooks/useServerPaginatedTableSearch";
@@ -53,6 +53,10 @@ import { downloadExpensesPdf } from "@/utils/expensesPdf";
 import { recordedAtToCreatedAt, todayInputValue } from "@/utils/recordedAt";
 import { useToast } from "@/contexts/ToastContext";
 import { useFormCustomization } from "@/contexts/FormCustomizationContext";
+import { useTableCustomization } from "@/contexts/TableCustomizationContext";
+
+const ALIGN_CLASS = { left: "text-left", center: "text-center", right: "text-right" } as const;
+const ALIGN_JUSTIFY = { left: "justify-start", center: "justify-center", right: "justify-end" } as const;
 import { Receipt, Plus, Loader2, Pencil, XCircle, FileDown } from "lucide-react";
 import { PageHeader } from "@/components/PageHeader";
 import { SearchableSelect } from "@/components/SearchableSelect";
@@ -390,6 +394,17 @@ export function MiscExpensesPage() {
     return true;
   }, [editAmount, editCategory, editIncurredBy, editDescription, formCustom]);
 
+  const tableCustom = useTableCustomization("misc-expenses");
+  const expenseColumns = useMemo(
+    () =>
+      tableCustom.visibleColumns.filter(
+        (c) =>
+          (c.key !== "incurredBy" || showIncurredByCol) &&
+          (c.key !== "receiptRef" || showReceiptRefCol)
+      ),
+    [tableCustom.visibleColumns, showIncurredByCol, showReceiptRefCol]
+  );
+
   const openEditForm = (e: MiscExpenseResponse) => {
     setEditingExpense(e);
     setEditAmount(String(e.amount));
@@ -594,122 +609,106 @@ export function MiscExpensesPage() {
                 <table className="w-full divide-y divide-slate-200 dark:divide-slate-600" style={{ minWidth: "840px" }}>
                   <thead className="bg-slate-50 dark:bg-slate-700">
                     <tr>
-                      <TableRowNumberHead />
-                      {showIncurredByCol && (
+                      {tableCustom.showRowNumbers && (
+                        <TableRowNumberHead className={tableCustom.densityStyles.th} />
+                      )}
+                      {expenseColumns.map((col) => (
                         <SortableTableHead
-                          columnKey="incurredBy"
-                          label="Incurred by"
+                          key={col.key}
+                          columnKey={col.key}
+                          label={col.label}
+                          align={col.align}
                           sortColumn={sortColumn}
                           sortDirection={sortDirection}
                           onSort={toggleSort}
-                          className={`${tableStickyHeadCell} ${tableHeadCell}`}
+                          sortable={col.sortable}
+                          className={`${col.key === "incurredBy" ? tableStickyHeadCell : ""} ${tableHeadCell} ${tableCustom.densityStyles.th}`}
                         />
-                      )}
-                      <SortableTableHead
-                      align="right"
-                        columnKey="amount"
-                        label="Amount"
-                        sortColumn={sortColumn}
-                        sortDirection={sortDirection}
-                        onSort={toggleSort}
-                        className={tableHeadCell}
-                      />
-                      <SortableTableHead
-                        columnKey="category"
-                        label="Category"
-                        sortColumn={sortColumn}
-                        sortDirection={sortDirection}
-                        onSort={toggleSort}
-                        className={tableHeadCell}
-                      />
-                      <SortableTableHead
-                        columnKey="description"
-                        label="Desc."
-                        sortColumn={sortColumn}
-                        sortDirection={sortDirection}
-                        onSort={toggleSort}
-                        className={tableHeadCell}
-                      />
-                      {showReceiptRefCol && (
-                        <SortableTableHead
-                          columnKey="receiptRef"
-                          label="Receipt ref"
-                          sortColumn={sortColumn}
-                          sortDirection={sortDirection}
-                          onSort={toggleSort}
-                          className={tableHeadCell}
-                        />
-                      )}
-                      <SortableTableHead
-                        columnKey="created"
-                        label="Created"
-                        sortColumn={sortColumn}
-                        sortDirection={sortDirection}
-                        onSort={toggleSort}
-                        className={tableHeadCell}
-                      />
-                      <SortableTableHead
-                        columnKey="actions"
-                        label="Actions"
-                        sortColumn={sortColumn}
-                        sortDirection={sortDirection}
-                        onSort={toggleSort}
-                        sortable={false}
-                        className={tableHeadCell}
-                      />
+                      ))}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-200 dark:divide-slate-600">
                     {filteredExpenses.map((e: MiscExpenseResponse, index) => (
                       <tr
                         key={e.id}
-                        className={tableBodyRow}
+                        className={`${tableBodyRow} ${tableCustom.zebraStriping && index % 2 === 1 ? tableBodyRowZebra : ""}`}
                       >
-                    <TableRowNumberCell page={data?.number ?? page} pageSize={size} indexInPage={index} />
-                        {showIncurredByCol && (
-                          <td className={tableStickyFirstBody}>
-                            {e.incurredBy ?? "—"}
-                          </td>
+                        {tableCustom.showRowNumbers && (
+                          <TableRowNumberCell
+                            page={data?.number ?? page}
+                            pageSize={size}
+                            indexInPage={index}
+                            className={tableCustom.densityStyles.td}
+                          />
                         )}
-                        <td className={`${tableBodyCellNum} font-semibold text-slate-700 dark:text-slate-300`}>
-                          {formatAmount(e.amount)}
-                        </td>
-                        <td className={tableBodyCell}>
-                          <span className="inline-flex justify-start rounded-full bg-slate-100 px-2.5 py-0.5 text-left text-xs font-medium text-slate-700 dark:bg-slate-700 dark:text-slate-300">
-                            {e.category}
-                          </span>
-                        </td>
-                        <td className={tableBodyCell}>
-                          {e.description || "—"}
-                        </td>
-                        {showReceiptRefCol && (
-                          <td className={tableBodyCell}>
-                            {e.receiptRef ?? "—"}
-                          </td>
-                        )}
-                        <td className={tableBodyCell}>
-                          {formatDate(e.createdAt)}
-                        </td>
-                        <td className={tableBodyCell}>
-                          <div className="flex justify-start gap-1">
-                            <button
-                              type="button"
-                              onClick={() => openEditForm(e)}
-                              className="rounded p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-700 dark:text-slate-400 dark:hover:bg-slate-600 dark:hover:text-slate-200"
-                              title="Edit"
-                            >
-                              <Pencil className="h-4 w-4" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setCancelDialogExpense(e)}
-                              className="rounded p-1.5 text-slate-500 hover:bg-red-50 hover:text-red-600 dark:text-slate-400 dark:hover:bg-red-900/30 dark:hover:text-red-400"
-                              title="Delete"
-                            >
-                              <XCircle className="h-4 w-4" />
-                            </button>
-                          </div>
-                        </td>
+                        {expenseColumns.map((col) => {
+                          const td = `${tableBodyCell} ${tableCustom.densityStyles.td} ${ALIGN_CLASS[col.align]}`;
+                          switch (col.key) {
+                            case "incurredBy":
+                              return (
+                                <td key={col.key} className={`${tableStickyFirstBody} ${tableCustom.densityStyles.td} ${ALIGN_CLASS[col.align]}`}>
+                                  {e.incurredBy ?? "—"}
+                                </td>
+                              );
+                            case "amount":
+                              return (
+                                <td key={col.key} className={`${td} tabular-nums font-semibold text-slate-700 dark:text-slate-300`}>
+                                  {formatAmount(e.amount)}
+                                </td>
+                              );
+                            case "category":
+                              return (
+                                <td key={col.key} className={td}>
+                                  <span className="inline-flex justify-start rounded-full bg-slate-100 px-2.5 py-0.5 text-left text-xs font-medium text-slate-700 dark:bg-slate-700 dark:text-slate-300">
+                                    {e.category}
+                                  </span>
+                                </td>
+                              );
+                            case "description":
+                              return (
+                                <td key={col.key} className={td}>
+                                  {e.description || "—"}
+                                </td>
+                              );
+                            case "receiptRef":
+                              return (
+                                <td key={col.key} className={td}>
+                                  {e.receiptRef ?? "—"}
+                                </td>
+                              );
+                            case "created":
+                              return (
+                                <td key={col.key} className={td}>
+                                  {formatDate(e.createdAt)}
+                                </td>
+                              );
+                            case "actions":
+                              return (
+                                <td key={col.key} className={td}>
+                                  <div className={`flex gap-1 ${ALIGN_JUSTIFY[col.align]}`}>
+                                    <button
+                                      type="button"
+                                      onClick={() => openEditForm(e)}
+                                      className="rounded p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-700 dark:text-slate-400 dark:hover:bg-slate-600 dark:hover:text-slate-200"
+                                      title="Edit"
+                                    >
+                                      <Pencil className="h-4 w-4" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => setCancelDialogExpense(e)}
+                                      className="rounded p-1.5 text-slate-500 hover:bg-red-50 hover:text-red-600 dark:text-slate-400 dark:hover:bg-red-900/30 dark:hover:text-red-400"
+                                      title="Delete"
+                                    >
+                                      <XCircle className="h-4 w-4" />
+                                    </button>
+                                  </div>
+                                </td>
+                              );
+                            default:
+                              return <td key={col.key} className={td}>—</td>;
+                          }
+                        })}
                       </tr>
                     ))}
                   </tbody>

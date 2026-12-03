@@ -12,7 +12,9 @@ import {
 import {
   FormLabel,
   ConfirmDialog,
+  CountBadge,
 } from "@/components/ui";
+import { usePersistedTab } from "@/hooks/usePersistedTab";
 import {
   Eye,
   EyeOff,
@@ -75,6 +77,7 @@ function FieldLabelInput({
       {customLabel && (
         <button
           type="button"
+          onMouseDown={(e) => e.preventDefault()}
           onClick={() => {
             setLocalValue("");
             setFieldLabel(formId, fieldKey, "", true);
@@ -140,6 +143,7 @@ function FieldPlaceholderInput({
       {customPlaceholder && (
         <button
           type="button"
+          onMouseDown={(e) => e.preventDefault()}
           onClick={() => {
             setLocalValue("");
             setFieldCustomPlaceholder(formId, fieldKey, "", true);
@@ -154,6 +158,9 @@ function FieldPlaceholderInput({
   );
 }
 
+const VALID_FORM_CATEGORIES = ["All", ...FORM_CATEGORIES] as const;
+const VALID_FORM_IDS = FORM_LIST.map((f) => f.id);
+
 export function FormCustomizationSettingsSection() {
   const {
     getFormConfig,
@@ -166,14 +173,21 @@ export function FormCustomizationSettingsSection() {
     isSaving,
   } = useFormCustomizationContext();
 
-  const [selectedFormId, setSelectedFormId] = useState<string>("expense");
-  const [selectedCategory, setSelectedCategory] = useState<string>("All");
+  const [selectedFormId, setSelectedFormId] = usePersistedTab<string>({
+    tabListId: "settings-form-id",
+    validTabs: VALID_FORM_IDS,
+    defaultTab: "expense",
+    paramName: "form",
+  });
+  const [selectedCategory, setSelectedCategory] = usePersistedTab<string>({
+    tabListId: "settings-form-category",
+    validTabs: VALID_FORM_CATEGORIES,
+    defaultTab: "All",
+    paramName: "formCategory",
+  });
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [confirmResetFormOpen, setConfirmResetFormOpen] = useState(false);
   const [confirmResetAllOpen, setConfirmResetAllOpen] = useState(false);
-
-  const activeFormDef: FormDefinition =
-    FORM_REGISTRY[selectedFormId] || FORM_REGISTRY.expense;
 
   // Filter forms by category
   const filteredForms = useMemo(() => {
@@ -182,6 +196,16 @@ export function FormCustomizationSettingsSection() {
       return form.category === selectedCategory;
     });
   }, [selectedCategory]);
+
+  // Keep selectedFormId valid within filteredForms when category changes
+  useEffect(() => {
+    if (filteredForms.length > 0 && !filteredForms.some((f) => f.id === selectedFormId)) {
+      setSelectedFormId(filteredForms[0].id);
+    }
+  }, [filteredForms, selectedFormId, setSelectedFormId]);
+
+  const activeFormDef: FormDefinition =
+    FORM_REGISTRY[selectedFormId] || FORM_REGISTRY.expense;
 
   // Current form's resolved fields
   const currentFields: ResolvedFormField[] = useMemo(() => {
@@ -287,15 +311,7 @@ export function FormCustomizationSettingsSection() {
                 }`}
               >
                 <span>{form.title}</span>
-                <span
-                  className={`rounded px-1.5 py-0.5 text-[10px] ${
-                    isSelected
-                      ? "bg-primary-200/60 text-primary-800 dark:bg-primary-900/60 dark:text-primary-200"
-                      : "bg-slate-100 text-slate-500 dark:bg-slate-700 dark:text-slate-400"
-                  }`}
-                >
-                  {form.fields.length}
-                </span>
+                <CountBadge count={form.fields.length} active={isSelected} size="sm" />
               </button>
             );
           })}

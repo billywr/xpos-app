@@ -31,11 +31,13 @@ import {
   TableSearchInput,
   FormLabel,
   tableBodyRow,
+  tableBodyRowZebra,
   tableStickyHeadCell,
   tableHeadCell,
   tableBodyCell,
   tableStickyFirstBody,
 } from "@/components/ui";
+import { useTableCustomization } from "@/contexts/TableCustomizationContext";
 import { useDataTable } from "@/hooks/useDataTable";
 import { getApiErrorMessage, getApiErrorRequestId } from "@/utils/apiError";
 import { useToast } from "@/contexts/ToastContext";
@@ -85,6 +87,7 @@ function formatSchedule(s: StockTakingScheduleResponse): string {
 
 export function StockTakingSchedulesPage() {
   const token = useAppSelector(selectToken);
+  const tableCustom = useTableCustomization("stock-schedules");
   const queryClient = useQueryClient();
   const toast = useToast();
   const [selectedOrgId, setSelectedOrgId] = useState<string>("");
@@ -149,10 +152,6 @@ export function StockTakingSchedulesPage() {
     sortAccessors: STOCK_SCHEDULE_SORT,
   });
 
-  const showLastRunCol = useMemo(
-    () => filteredSchedules.some((s: StockTakingScheduleResponse) => !!s.lastRunAt),
-    [filteredSchedules]
-  );
   const totalElements = schedulesData?.totalElements ?? 0;
   const branchMap = new Map(branches.map((b: Branch) => [b.id, b.name]));
 
@@ -429,111 +428,120 @@ export function StockTakingSchedulesPage() {
                   <table className="w-full divide-y divide-slate-200 dark:divide-slate-600" style={{ minWidth: "600px" }}>
                   <thead className="bg-slate-50 dark:bg-slate-700">
                     <tr className="bg-slate-50 dark:bg-slate-700/50">
-                      <TableRowNumberHead />
-                      <SortableTableHead
-                        columnKey="branch"
-                        label="Branch"
-                        sortColumn={sortColumn}
-                        sortDirection={sortDirection}
-                        onSort={toggleSort}
-                        className={`${tableStickyHeadCell} ${tableHeadCell}`}
-                      />
-                      <SortableTableHead
-                        columnKey="schedule"
-                        label="Schedule"
-                        sortColumn={sortColumn}
-                        sortDirection={sortDirection}
-                        onSort={toggleSort}
-                        className={tableHeadCell}
-                      />
-                      {showLastRunCol && (
-                        <SortableTableHead
-                          columnKey="lastRunAt"
-                          label="Last run"
-                          sortColumn={sortColumn}
-                          sortDirection={sortDirection}
-                          onSort={toggleSort}
-                          className={tableHeadCell}
-                        />
+                      {tableCustom.showRowNumbers && (
+                        <TableRowNumberHead className={tableCustom.densityStyles.th} />
                       )}
-                      <SortableTableHead
-                        columnKey="status"
-                        label="Status"
-                        sortColumn={sortColumn}
-                        sortDirection={sortDirection}
-                        onSort={toggleSort}
-                        className={tableHeadCell}
-                      />
-                      <SortableTableHead
-                        columnKey="actions"
-                        label="Actions"
-                        sortColumn={sortColumn}
-                        sortDirection={sortDirection}
-                        onSort={toggleSort}
-                        sortable={false}
-                        className={tableHeadCell}
-                      />
+                      {tableCustom.visibleColumns.map((col, colIdx) => {
+                        const alignCls =
+                          col.align === "right"
+                            ? "text-right"
+                            : col.align === "center"
+                              ? "text-center"
+                              : "text-left";
+                        const isSticky = colIdx === 0 || col.key === "branch";
+                        return (
+                          <SortableTableHead
+                            key={col.key}
+                            columnKey={col.key}
+                            label={col.label}
+                            sortColumn={sortColumn}
+                            sortDirection={sortDirection}
+                            onSort={toggleSort}
+                            sortable={col.sortable !== false}
+                            className={`${isSticky ? tableStickyHeadCell : ""} ${tableHeadCell} ${tableCustom.densityStyles.th} ${alignCls}`}
+                          />
+                        );
+                      })}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-200 dark:divide-slate-600">
                     {filteredSchedules.map((s, index) => (
                       <tr
                         key={s.id}
-                        className={tableBodyRow}
+                        className={`${tableBodyRow} ${tableCustom.zebraStriping && (index) % 2 === 1 ? tableBodyRowZebra : ""}`}
                       >
-                    <TableRowNumberCell page={page} pageSize={size} indexInPage={index} />
-                        <td className={tableStickyFirstBody}>
-                          {branchMap.get(s.branchId) ?? s.branchId}
-                        </td>
-                        <td className={tableBodyCell}>
-                          {formatSchedule(s)}
-                        </td>
-                        {showLastRunCol && (
-                          <td className={tableBodyCell}>
-                            {formatLastRun(s.lastRunAt)}
-                          </td>
+                        {tableCustom.showRowNumbers && (
+                          <TableRowNumberCell page={page} pageSize={size} indexInPage={index} className={tableCustom.densityStyles.td} />
                         )}
-                        <td className={tableBodyCell}>
-                          <Badge status={s.isActive ? "ACTIVE" : "INACTIVE"}>
-                            {s.isActive ? "Active" : "Inactive"}
-                          </Badge>
-                        </td>
-                        <td className={tableBodyCell}>
-                          <div className="flex items-center justify-start gap-2">
-                            <IconButton
-                              onClick={() => {
-                                setTriggeringId(s.id);
-                                triggerMutation.mutate(s.id);
-                              }}
-                              disabled={
-                                !s.isActive || triggeringId === s.id
-                              }
-                              title="Run now"
-                              aria-label="Run now"
-                            >
-                              {triggeringId === s.id ? (
-                                <Loader2 className="h-4 w-4 animate-spin" />
-                              ) : (
-                                <Play className="h-4 w-4" />
-                              )}
-                            </IconButton>
-                            <IconButton
-                              onClick={() => openEdit(s)}
-                              title="Edit"
-                              aria-label="Edit"
-                            >
-                              <Pencil className="h-4 w-4" />
-                            </IconButton>
-                            <IconButton
-                              variant="danger"
-                              onClick={() => setDeleteSchedule(s)}
-                              title="Delete"
-                              aria-label="Delete"
-                            >
-                              <Trash2 className="h-4 w-4" />
-                            </IconButton>
-                          </div>
-                        </td>
+                        {tableCustom.visibleColumns.map((col, colIdx) => {
+                          const alignCls =
+                            col.align === "right"
+                              ? "text-right"
+                              : col.align === "center"
+                                ? "text-center"
+                                : "text-left";
+                          const isSticky = colIdx === 0 || col.key === "branch";
+                          const cellCls = `${isSticky ? tableStickyFirstBody : tableBodyCell} ${tableCustom.densityStyles.td} ${alignCls}`;
+                          switch (col.key) {
+                            case "branch":
+                              return (
+                                <td key={col.key} className={cellCls}>
+                                  {branchMap.get(s.branchId) ?? s.branchId}
+                                </td>
+                              );
+                            case "schedule":
+                              return (
+                                <td key={col.key} className={cellCls}>
+                                  {formatSchedule(s)}
+                                </td>
+                              );
+                            case "lastRunAt":
+                              return (
+                                <td key={col.key} className={cellCls}>
+                                  {formatLastRun(s.lastRunAt)}
+                                </td>
+                              );
+                            case "status":
+                              return (
+                                <td key={col.key} className={cellCls}>
+                                  <Badge status={s.isActive ? "ACTIVE" : "INACTIVE"}>
+                                    {s.isActive ? "Active" : "Inactive"}
+                                  </Badge>
+                                </td>
+                              );
+                            case "actions":
+                              return (
+                                <td key={col.key} className={cellCls}>
+                                  <div className="flex items-center justify-start gap-2">
+                                    <IconButton
+                                      onClick={() => {
+                                        setTriggeringId(s.id);
+                                        triggerMutation.mutate(s.id);
+                                      }}
+                                      disabled={
+                                        !s.isActive || triggeringId === s.id
+                                      }
+                                      title="Run now"
+                                      aria-label="Run now"
+                                    >
+                                      {triggeringId === s.id ? (
+                                        <Loader2 className="h-4 w-4 animate-spin" />
+                                      ) : (
+                                        <Play className="h-4 w-4" />
+                                      )}
+                                    </IconButton>
+                                    <IconButton
+                                      onClick={() => openEdit(s)}
+                                      title="Edit"
+                                      aria-label="Edit"
+                                    >
+                                      <Pencil className="h-4 w-4" />
+                                    </IconButton>
+                                    <IconButton
+                                      variant="danger"
+                                      onClick={() => setDeleteSchedule(s)}
+                                      title="Delete"
+                                      aria-label="Delete"
+                                    >
+                                      <Trash2 className="h-4 w-4" />
+                                    </IconButton>
+                                  </div>
+                                </td>
+                              );
+                            default:
+                              return null;
+                          }
+                        })}
                       </tr>
                     ))}
                   </tbody>

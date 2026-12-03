@@ -25,6 +25,7 @@ import {
   TableSearchInput,
   TableSkeleton,
   tableBodyRow,
+  tableBodyRowZebra,
   tableStickyHeadCell,
   tableHeadCell,
   tableBodyCell,
@@ -44,8 +45,11 @@ import {
 } from "@/utils/tablePaginationStorage";
 import { Receipt, Printer } from "lucide-react";
 import { PageHeader } from "@/components/PageHeader";
+import { useTableCustomization } from "@/contexts/TableCustomizationContext";
 
 const DEFAULT_PAGE_SIZE = 20;
+const alignClass = (a: "left" | "center" | "right") =>
+  a === "right" ? "text-right" : a === "center" ? "text-center" : "text-left";
 const RECEIPT_SORT = {
   receiptNumber: (row: SaleSummary) => row.receiptNumber ?? "",
   completedAt: (row: SaleSummary) => row.completedAt ?? "",
@@ -70,6 +74,7 @@ export function ReceiptsPage() {
   const branchName = useAppSelector(selectBranchName);
   const queryClient = useQueryClient();
   const toast = useToast();
+  const tableCustom = useTableCustomization("receipts");
 
   const fallbackTo = location.pathname.startsWith("/admin") ? "/admin" : "/operator";
   const [page, setPage] = useState(0);
@@ -190,8 +195,13 @@ export function ReceiptsPage() {
       ),
     [filteredReceipts]
   );
+  const receiptCols = tableCustom.visibleColumns.filter(
+    (c) =>
+      (c.key !== "completedAt" || showCompletedCol) &&
+      (c.key !== "staff" || showStaffCol)
+  );
   const visibleReceiptsColCount =
-    4 + (showCompletedCol ? 1 : 0) + (showStaffCol ? 1 : 0);
+    (tableCustom.showRowNumbers ? 1 : 0) + receiptCols.length;
 
   const handleReprint = async (sale: SaleSummary) => {
     if (!orgId || !branchId) return;
@@ -281,53 +291,22 @@ export function ReceiptsPage() {
             <table className="w-full divide-y divide-slate-200 dark:divide-slate-700" style={{ minWidth: "600px" }}>
               <thead className="bg-slate-50 dark:bg-slate-700">
                 <tr>
-                  <TableRowNumberHead />
-                  <SortableTableHead
-                    columnKey="receiptNumber"
-                    label="Receipt"
-                    sortColumn={sortColumn}
-                    sortDirection={sortDirection}
-                    onSort={toggleSort}
-                    className={`${tableStickyHeadCell} ${tableHeadCell}`}
-                  />
-                  {showCompletedCol && (
+                  {tableCustom.showRowNumbers && (
+                    <TableRowNumberHead className={tableCustom.densityStyles.th} />
+                  )}
+                  {receiptCols.map((col) => (
                     <SortableTableHead
-                      columnKey="completedAt"
-                      label="Completed"
+                      key={col.key}
+                      columnKey={col.key}
+                      label={col.label}
+                      align={col.align}
                       sortColumn={sortColumn}
                       sortDirection={sortDirection}
                       onSort={toggleSort}
-                      className={tableHeadCell}
+                      sortable={col.key !== "actions"}
+                      className={`${col.key === "receiptNumber" ? tableStickyHeadCell : ""} ${tableHeadCell} ${tableCustom.densityStyles.th}`}
                     />
-                  )}
-                  <SortableTableHead
-                      align="right"
-                    columnKey="total"
-                    label="Total"
-                    sortColumn={sortColumn}
-                    sortDirection={sortDirection}
-                    onSort={toggleSort}
-                    className={tableHeadCell}
-                  />
-                  {showStaffCol && (
-                    <SortableTableHead
-                      columnKey="staff"
-                      label="Staff"
-                      sortColumn={sortColumn}
-                      sortDirection={sortDirection}
-                      onSort={toggleSort}
-                      className={tableHeadCell}
-                    />
-                  )}
-                  <SortableTableHead
-                    columnKey="actions"
-                    label="Actions"
-                    sortColumn={sortColumn}
-                    sortDirection={sortDirection}
-                    onSort={toggleSort}
-                    sortable={false}
-                    className={tableHeadCell}
-                  />
+                  ))}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200 dark:divide-slate-700">
@@ -346,36 +325,56 @@ export function ReceiptsPage() {
                   filteredReceipts.map((sale, index) => (
                     <tr
                       key={sale.id}
-                      className={tableBodyRow}
+                      className={`${tableBodyRow} ${tableCustom.zebraStriping && index % 2 === 1 ? tableBodyRowZebra : ""}`}
                     >
-                    <TableRowNumberCell page={page} pageSize={size} indexInPage={index} />
-                      <td className={tableStickyFirstBody}>
-                        #{sale.receiptNumber ?? "—"}
-                      </td>
-                      {showCompletedCol && (
-                        <td className={tableBodyCell}>
-                          {formatDateTime(sale.completedAt)}
-                        </td>
-                      )}
-                      <td className={`${tableBodyCellNum} font-semibold text-slate-700 dark:text-slate-300`}>
-                        {formatAmount(sale.total)}
-                      </td>
-                      {showStaffCol && (
-                        <td className={tableBodyCell}>
-                          {sale.createdByUsername ?? "—"}
-                        </td>
-                      )}
-                      <td className={tableBodyCell}>
-                        <button
-                          type="button"
-                          onClick={() => handleReprint(sale)}
-                          disabled={reprintingSaleId === sale.id}
-                          className="inline-flex items-center gap-1.5 rounded-lg bg-primary-600 px-3 py-2 text-sm font-medium text-white hover:bg-primary-500 disabled:opacity-50 dark:bg-primary-500 dark:hover:bg-primary-400"
-                        >
-                          <Printer className="h-4 w-4" />
-                          {reprintingSaleId === sale.id ? "Loading…" : "Reprint"}
-                        </button>
-                      </td>
+                    {tableCustom.showRowNumbers && (
+                      <TableRowNumberCell page={page} pageSize={size} indexInPage={index} className={tableCustom.densityStyles.td} />
+                    )}
+                      {receiptCols.map((col) => {
+                        const td = `${tableCustom.densityStyles.td} ${alignClass(col.align)}`;
+                        switch (col.key) {
+                          case "receiptNumber":
+                            return (
+                              <td key={col.key} className={`${tableStickyFirstBody} ${td}`}>
+                                #{sale.receiptNumber ?? "—"}
+                              </td>
+                            );
+                          case "completedAt":
+                            return (
+                              <td key={col.key} className={`${tableBodyCell} ${td}`}>
+                                {formatDateTime(sale.completedAt)}
+                              </td>
+                            );
+                          case "total":
+                            return (
+                              <td key={col.key} className={`${tableBodyCellNum} font-semibold text-slate-700 dark:text-slate-300 ${td}`}>
+                                {formatAmount(sale.total)}
+                              </td>
+                            );
+                          case "staff":
+                            return (
+                              <td key={col.key} className={`${tableBodyCell} ${td}`}>
+                                {sale.createdByUsername ?? "—"}
+                              </td>
+                            );
+                          case "actions":
+                            return (
+                              <td key={col.key} className={`${tableBodyCell} ${td}`}>
+                                <button
+                                  type="button"
+                                  onClick={() => handleReprint(sale)}
+                                  disabled={reprintingSaleId === sale.id}
+                                  className="inline-flex items-center gap-1.5 rounded-lg bg-primary-600 px-3 py-2 text-sm font-medium text-white hover:bg-primary-500 disabled:opacity-50 dark:bg-primary-500 dark:hover:bg-primary-400"
+                                >
+                                  <Printer className="h-4 w-4" />
+                                  {reprintingSaleId === sale.id ? "Loading…" : "Reprint"}
+                                </button>
+                              </td>
+                            );
+                          default:
+                            return <td key={col.key} className={`${tableBodyCell} ${td}`} />;
+                        }
+                      })}
                     </tr>
                   ))
                 )}

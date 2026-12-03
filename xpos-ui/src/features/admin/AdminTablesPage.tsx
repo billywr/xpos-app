@@ -30,6 +30,7 @@ import {
   TableSkeleton,
   FormLabel,
   tableBodyRow,
+  tableBodyRowZebra,
   tableStickyHeadCell,
   tableHeadCell,
   tableBodyCell,
@@ -54,7 +55,10 @@ const TABLE_SORT = {
   status: (row: TableEntity) => row.status ?? "",
 };
 
+import { useTableCustomization } from "@/contexts/TableCustomizationContext";
 export function AdminTablesPage() {
+  const areasTableCustom = useTableCustomization("dining-areas");
+  const tablesTableCustom = useTableCustomization("dining-tables");
   const token = useAppSelector(selectToken);
   const queryClient = useQueryClient();
   const toast = useToast();
@@ -263,22 +267,6 @@ export function AdminTablesPage() {
     toggleSort: toggleTableSort,
   } = useDataTable(tables, "tables", { sortAccessors: TABLE_SORT });
   const totalElements = tablesData?.totalElements ?? 0;
-
-  const showTableAreaCol = useMemo(
-    () =>
-      filteredTables.some((t: TableEntity) => {
-        if (!t.tableAreaId) return false;
-        const areaName = areas.find((a) => a.id === t.tableAreaId)?.name;
-        return !!areaName && areaName.trim() !== "";
-      }),
-    [filteredTables, areas]
-  );
-  const showTableCapacityCol = useMemo(
-    () => filteredTables.some((t: TableEntity) => t.capacity != null),
-    [filteredTables]
-  );
-
-
 
   const tableAreaOptions = useMemo(
     () => [
@@ -517,50 +505,82 @@ export function AdminTablesPage() {
                 <table className="w-full divide-y divide-slate-200 dark:divide-slate-700" style={{ minWidth: "280px" }}>
                   <thead className="bg-slate-50 dark:bg-slate-700">
                     <tr>
-                      <TableRowNumberHead />
-                      <SortableTableHead
-                        columnKey="name"
-                        label="Name"
-                        sortColumn={areaSortColumn}
-                        sortDirection={areaSortDirection}
-                        onSort={toggleAreaSort}
-                        className={`${tableStickyHeadCell} ${tableHeadCell}`}
-                      />
-                      <SortableTableHead
-                        columnKey="actions"
-                        label=""
-                        sortColumn={areaSortColumn}
-                        sortDirection={areaSortDirection}
-                        onSort={toggleAreaSort}
-                        sortable={false}
-                        className="w-24 px-4 py-3 sm:px-6 sm:py-3"
-                        title="Actions"
-                      />
+                      {areasTableCustom.showRowNumbers && (
+                        <TableRowNumberHead className={areasTableCustom.densityStyles.th} />
+                      )}
+                      {areasTableCustom.visibleColumns.map((col, colIdx) => {
+                        const alignCls =
+                          col.align === "right"
+                            ? "text-right"
+                            : col.align === "center"
+                              ? "text-center"
+                              : "text-left";
+                        const isSticky = colIdx === 0 || col.key === "name";
+                        return (
+                          <SortableTableHead
+                            key={col.key}
+                            columnKey={col.key}
+                            label={col.label}
+                            sortColumn={areaSortColumn}
+                            sortDirection={areaSortDirection}
+                            onSort={toggleAreaSort}
+                            sortable={col.sortable !== false}
+                            className={
+                              col.key === "actions"
+                                ? `w-24 ${areasTableCustom.densityStyles.th} ${alignCls}`
+                                : `${isSticky ? tableStickyHeadCell : ""} ${tableHeadCell} ${areasTableCustom.densityStyles.th} ${alignCls}`
+                            }
+                          />
+                        );
+                      })}
                     </tr>
                   </thead>
                   <tbody>
                     {filteredAreas.map((area: TableArea, index) => (
                       <tr
                         key={area.id}
-                        className="border-t border-slate-200 dark:border-slate-700"
+                        className={`${`${tableBodyRow} ${areasTableCustom.zebraStriping && (index) % 2 === 1 ? tableBodyRowZebra : ""}`} border-t border-slate-200 dark:border-slate-700`}
                       >
-                        <TableRowNumberCell
-                          page={0}
-                          pageSize={filteredAreas.length || 1}
-                          indexInPage={index}
-                        />
-                        <td className={tableStickyFirstBody}>
-                          {area.name}
-                        </td>
-                        <td className={tableBodyCell}>
-                          <IconButton
-                            onClick={() => openAreaEdit(area)}
-                            title={`Edit ${area.name}`}
-                            aria-label={`Edit ${area.name}`}
-                          >
-                            <Pencil className="h-4 w-4" />
-                          </IconButton>
-                        </td>
+                        {areasTableCustom.showRowNumbers && (
+                          <TableRowNumberCell
+                            page={0}
+                            pageSize={filteredAreas.length || 1}
+                            indexInPage={index}
+                            className={areasTableCustom.densityStyles.td}
+                          />
+                        )}
+                        {areasTableCustom.visibleColumns.map((col, colIdx) => {
+                          const alignCls =
+                            col.align === "right"
+                              ? "text-right"
+                              : col.align === "center"
+                                ? "text-center"
+                                : "text-left";
+                          const isSticky = colIdx === 0 || col.key === "name";
+                          const cellCls = `${isSticky ? tableStickyFirstBody : tableBodyCell} ${areasTableCustom.densityStyles.td} ${alignCls}`;
+                          switch (col.key) {
+                            case "name":
+                              return (
+                                <td key={col.key} className={cellCls}>
+                                  {area.name}
+                                </td>
+                              );
+                            case "actions":
+                              return (
+                                <td key={col.key} className={cellCls}>
+                                  <IconButton
+                                    onClick={() => openAreaEdit(area)}
+                                    title={`Edit ${area.name}`}
+                                    aria-label={`Edit ${area.name}`}
+                                  >
+                                    <Pencil className="h-4 w-4" />
+                                  </IconButton>
+                                </td>
+                              );
+                            default:
+                              return null;
+                          }
+                        })}
                       </tr>
                     ))}
                   </tbody>
@@ -597,66 +617,43 @@ export function AdminTablesPage() {
                 <table className="w-full divide-y divide-slate-200 dark:divide-slate-700" style={{ minWidth: "500px" }}>
                   <thead className="bg-slate-50 dark:bg-slate-700">
                     <tr>
-                      <TableRowNumberHead />
-                      <SortableTableHead
-                        columnKey="name"
-                        label="Name"
-                        sortColumn={tableSortColumn}
-                        sortDirection={tableSortDirection}
-                        onSort={toggleTableSort}
-                        className={`${tableStickyHeadCell} ${tableHeadCell}`}
-                      />
-                      {showTableAreaCol && (
-                        <SortableTableHead
-                          columnKey="area"
-                          label="Area"
-                          sortColumn={tableSortColumn}
-                          sortDirection={tableSortDirection}
-                          onSort={toggleTableSort}
-                          className={tableHeadCell}
-                        />
+                      {tablesTableCustom.showRowNumbers && (
+                        <TableRowNumberHead className={tablesTableCustom.densityStyles.th} />
                       )}
-                      {showTableCapacityCol && (
-                        <SortableTableHead
-                          columnKey="capacity"
-                          label="Capacity"
-                          sortColumn={tableSortColumn}
-                          sortDirection={tableSortDirection}
-                          onSort={toggleTableSort}
-                          className={tableHeadCell}
-                        />
-                      )}
-                      <SortableTableHead
-                        columnKey="status"
-                        label="Status"
-                        sortColumn={tableSortColumn}
-                        sortDirection={tableSortDirection}
-                        onSort={toggleTableSort}
-                        className={tableHeadCell}
-                      />
-                      <SortableTableHead
-                        columnKey="actions"
-                        label=""
-                        sortColumn={tableSortColumn}
-                        sortDirection={tableSortDirection}
-                        onSort={toggleTableSort}
-                        sortable={false}
-                        className="w-24 px-4 py-3 sm:px-6 sm:py-3"
-                        title="Actions"
-                      />
+                      {tablesTableCustom.visibleColumns.map((col, colIdx) => {
+                        const alignCls =
+                          col.align === "right"
+                            ? "text-right"
+                            : col.align === "center"
+                              ? "text-center"
+                              : "text-left";
+                        const isSticky = colIdx === 0 || col.key === "name";
+                        return (
+                          <SortableTableHead
+                            key={col.key}
+                            columnKey={col.key}
+                            label={col.label}
+                            sortColumn={tableSortColumn}
+                            sortDirection={tableSortDirection}
+                            onSort={toggleTableSort}
+                            sortable={col.sortable !== false}
+                            className={
+                              col.key === "actions"
+                                ? `w-24 ${tablesTableCustom.densityStyles.th} ${alignCls}`
+                                : `${isSticky ? tableStickyHeadCell : ""} ${tableHeadCell} ${tablesTableCustom.densityStyles.th} ${alignCls}`
+                            }
+                          />
+                        );
+                      })}
                     </tr>
                   </thead>
                   <tbody>
                     {isInitialLoad ? (
-                      <TableSkeleton columns={6} />
+                      <TableSkeleton columns={(tablesTableCustom.showRowNumbers ? 1 : 0) + tablesTableCustom.visibleColumns.length} />
                     ) : filteredTables.length === 0 ? (
                       <tr>
                         <td
-                          colSpan={
-                            4 +
-                            (showTableAreaCol ? 1 : 0) +
-                            (showTableCapacityCol ? 1 : 0)
-                          }
+                          colSpan={(tablesTableCustom.showRowNumbers ? 1 : 0) + tablesTableCustom.visibleColumns.length}
                           className={tableEmptyCell}
                         >
                           {tables.length === 0
@@ -668,37 +665,64 @@ export function AdminTablesPage() {
                       filteredTables.map((table: TableEntity, index) => (
                       <tr
                         key={table.id}
-                        className={`${tableBodyRow} border-t border-slate-200 dark:border-slate-700`}
+                        className={`${`${tableBodyRow} ${tablesTableCustom.zebraStriping && (index) % 2 === 1 ? tableBodyRowZebra : ""}`} border-t border-slate-200 dark:border-slate-700`}
                       >
-                        <TableRowNumberCell page={page} pageSize={size} indexInPage={index} />
-                        <td className={tableStickyFirstBody}>
-                          {table.name}
-                        </td>
-                        {showTableAreaCol && (
-                          <td className={tableBodyCell}>
-                            {table.tableAreaId
-                              ? areas.find((a) => a.id === table.tableAreaId)
-                                  ?.name ?? "—"
-                              : "—"}
-                          </td>
+                        {tablesTableCustom.showRowNumbers && (
+                          <TableRowNumberCell page={page} pageSize={size} indexInPage={index} className={tablesTableCustom.densityStyles.td} />
                         )}
-                        {showTableCapacityCol && (
-                          <td className={tableBodyCell}>
-                            {table.capacity ?? "—"}
-                          </td>
-                        )}
-                        <td className={tableBodyCell}>
-                          <Badge status={table.status}>{table.status}</Badge>
-                        </td>
-                        <td className={tableBodyCell}>
-                          <IconButton
-                            onClick={() => openTableEdit(table)}
-                            title={`Edit ${table.name}`}
-                            aria-label={`Edit ${table.name}`}
-                          >
-                            <Pencil className="h-4 w-4" />
-                          </IconButton>
-                        </td>
+                        {tablesTableCustom.visibleColumns.map((col, colIdx) => {
+                          const alignCls =
+                            col.align === "right"
+                              ? "text-right"
+                              : col.align === "center"
+                                ? "text-center"
+                                : "text-left";
+                          const isSticky = colIdx === 0 || col.key === "name";
+                          const cellCls = `${isSticky ? tableStickyFirstBody : tableBodyCell} ${tablesTableCustom.densityStyles.td} ${alignCls}`;
+                          switch (col.key) {
+                            case "name":
+                              return (
+                                <td key={col.key} className={cellCls}>
+                                  {table.name}
+                                </td>
+                              );
+                            case "area":
+                              return (
+                                <td key={col.key} className={cellCls}>
+                                  {table.tableAreaId
+                                    ? areas.find((a) => a.id === table.tableAreaId)
+                                        ?.name ?? "—"
+                                    : "—"}
+                                </td>
+                              );
+                            case "capacity":
+                              return (
+                                <td key={col.key} className={cellCls}>
+                                  {table.capacity ?? "—"}
+                                </td>
+                              );
+                            case "status":
+                              return (
+                                <td key={col.key} className={cellCls}>
+                                  <Badge status={table.status}>{table.status}</Badge>
+                                </td>
+                              );
+                            case "actions":
+                              return (
+                                <td key={col.key} className={cellCls}>
+                                  <IconButton
+                                    onClick={() => openTableEdit(table)}
+                                    title={`Edit ${table.name}`}
+                                    aria-label={`Edit ${table.name}`}
+                                  >
+                                    <Pencil className="h-4 w-4" />
+                                  </IconButton>
+                                </td>
+                              );
+                            default:
+                              return null;
+                          }
+                        })}
                       </tr>
                     ))
                     )}

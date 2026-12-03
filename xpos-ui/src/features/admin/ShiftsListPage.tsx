@@ -19,6 +19,7 @@ import {
   TableSearchInput,
   TableSkeleton,
   tableBodyRow,
+  tableBodyRowZebra,
   tableStickyHeadCell,
   tableHeadCell,
   tableBodyCell,
@@ -33,11 +34,14 @@ import { formatAmount } from "@/utils/formatCurrency";
 import { formatDateTime } from "@/utils/formatDate";
 import { Wallet } from "lucide-react";
 import { SearchableSelect } from "@/components/SearchableSelect";
+import { useTableCustomization } from "@/contexts/TableCustomizationContext";
 import {
   setStoredTablePageSize,
 } from "@/utils/tablePaginationStorage";
 
 const DEFAULT_PAGE_SIZE = 25;
+const alignClass = (a: "left" | "center" | "right") =>
+  a === "right" ? "text-right" : a === "center" ? "text-center" : "text-left";
 const MAX_PAGE_SIZE = 100;
 
 export function ShiftsListPage() {
@@ -51,6 +55,7 @@ export function ShiftsListPage() {
   };
 
   const token = useAppSelector(selectToken);
+  const tableCustom = useTableCustomization("shifts");
   const [selectedOrgId, setSelectedOrgId] = useState<string>("");
   const [selectedBranchId, setSelectedBranchId] = useState<string>("");
   const [page, setPage] = useState(0);
@@ -114,11 +119,14 @@ export function ShiftsListPage() {
     () => filteredShifts.some((s: Shift) => s.varianceAmount != null),
     [filteredShifts]
   );
+  const shiftCols = tableCustom.visibleColumns.filter(
+    (c) =>
+      (c.key !== "closedAt" || showClosedCol) &&
+      (c.key !== "closingCountedAmount" || showCountedCol) &&
+      (c.key !== "varianceAmount" || showVarianceCol)
+  );
   const visibleShiftsColCount =
-    4 +
-    (showClosedCol ? 1 : 0) +
-    (showCountedCol ? 1 : 0) +
-    (showVarianceCol ? 1 : 0);
+    (tableCustom.showRowNumbers ? 1 : 0) + shiftCols.length;
 
   const handleSizeChange = (newSize: number) => {
     const clamped = Math.min(newSize, MAX_PAGE_SIZE);
@@ -249,71 +257,27 @@ export function ShiftsListPage() {
               <table className="w-full divide-y divide-slate-200 dark:divide-slate-700" style={{ minWidth: "720px" }}>
                 <thead className="bg-slate-50 dark:bg-slate-700">
                   <tr>
-                    <TableRowNumberHead />
-                    <SortableTableHead
-                      align="right"
-                      columnKey="openedAt"
-                      label="Opened"
-                      sortColumn={sortColumn}
-                      sortDirection={sortDirection}
-                      onSort={toggleSort}
-                      className={`${tableStickyHeadCell} ${tableHeadCell}`}
-                    />
-                    {showClosedCol && (
+                    {tableCustom.showRowNumbers && (
+                      <TableRowNumberHead className={tableCustom.densityStyles.th} />
+                    )}
+                    {shiftCols.map((col) => (
                       <SortableTableHead
-                      align="right"
-                        columnKey="closedAt"
-                        label="Closed"
+                        key={col.key}
+                        columnKey={col.key}
+                        label={col.label}
+                        align={col.align}
                         sortColumn={sortColumn}
                         sortDirection={sortDirection}
                         onSort={toggleSort}
-                        className={tableHeadCell}
+                        sortable={col.sortable}
+                        className={`${col.key === "openedAt" ? tableStickyHeadCell : ""} ${tableHeadCell} ${tableCustom.densityStyles.th}`}
                       />
-                    )}
-                    <SortableTableHead
-                      columnKey="status"
-                      label="Status"
-                      sortColumn={sortColumn}
-                      sortDirection={sortDirection}
-                      onSort={toggleSort}
-                      className={tableHeadCell}
-                    />
-                    <SortableTableHead
-                      align="right"
-                      columnKey="openingFloatAmount"
-                      label="Float"
-                      sortColumn={sortColumn}
-                      sortDirection={sortDirection}
-                      onSort={toggleSort}
-                      className={tableHeadCell}
-                    />
-                    {showCountedCol && (
-                      <SortableTableHead
-                      align="right"
-                        columnKey="closingCountedAmount"
-                        label="Counted"
-                        sortColumn={sortColumn}
-                        sortDirection={sortDirection}
-                        onSort={toggleSort}
-                        className={tableHeadCell}
-                      />
-                    )}
-                    {showVarianceCol && (
-                      <SortableTableHead
-                      align="right"
-                        columnKey="varianceAmount"
-                        label="Variance"
-                        sortColumn={sortColumn}
-                        sortDirection={sortDirection}
-                        onSort={toggleSort}
-                        className={tableHeadCell}
-                      />
-                    )}
+                    ))}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200 dark:divide-slate-700">
                   {isInitialLoad ? (
-                    <TableSkeleton columns={7} />
+                    <TableSkeleton columns={visibleShiftsColCount} />
                   ) : filteredShifts.length === 0 ? (
                     <tr>
                       <td
@@ -327,37 +291,58 @@ export function ShiftsListPage() {
                     filteredShifts.map((shift: Shift, index) => (
                       <tr
                         key={shift.id}
-                        className={tableBodyRow}
+                        className={`${tableBodyRow} ${tableCustom.zebraStriping && index % 2 === 1 ? tableBodyRowZebra : ""}`}
                       >
-                    <TableRowNumberCell page={page} pageSize={size} indexInPage={index} />
-                        <td className={tableStickyFirstBody}>
-                          {formatDateTime(shift.openedAt)}
-                        </td>
-                        {showClosedCol && (
-                          <td className={tableBodyCell}>
-                            {formatDateTime(shift.closedAt)}
-                          </td>
-                        )}
-                        <td className={tableBodyCell}>
-                          <Badge status={shift.status}>{shift.status}</Badge>
-                        </td>
-                        <td className={tableBodyCellNum}>
-                          {formatAmount(shift.openingFloatAmount)}
-                        </td>
-                        {showCountedCol && (
-                          <td className={tableBodyCellNum}>
-                            {shift.closingCountedAmount != null
-                              ? formatAmount(shift.closingCountedAmount)
-                              : "—"}
-                          </td>
-                        )}
-                        {showVarianceCol && (
-                          <td className={tableBodyCellNum}>
-                            {shift.varianceAmount != null
-                              ? formatAmount(shift.varianceAmount)
-                              : "—"}
-                          </td>
-                        )}
+                    {tableCustom.showRowNumbers && (
+                      <TableRowNumberCell page={page} pageSize={size} indexInPage={index} className={tableCustom.densityStyles.td} />
+                    )}
+                        {shiftCols.map((col) => {
+                          const td = `${tableCustom.densityStyles.td} ${alignClass(col.align)}`;
+                          switch (col.key) {
+                          case "openedAt":
+                            return (
+                              <td key={col.key} className={`${tableStickyFirstBody} ${td}`}>
+                                {formatDateTime(shift.openedAt)}
+                              </td>
+                            );
+                          case "closedAt":
+                            return (
+                              <td key={col.key} className={`${tableBodyCell} ${td}`}>
+                                {formatDateTime(shift.closedAt)}
+                              </td>
+                            );
+                          case "status":
+                            return (
+                              <td key={col.key} className={`${tableBodyCell} ${td}`}>
+                                <Badge status={shift.status}>{shift.status}</Badge>
+                              </td>
+                            );
+                          case "openingFloatAmount":
+                            return (
+                              <td key={col.key} className={`${tableBodyCellNum} ${td}`}>
+                                {formatAmount(shift.openingFloatAmount)}
+                              </td>
+                            );
+                          case "closingCountedAmount":
+                            return (
+                              <td key={col.key} className={`${tableBodyCellNum} ${td}`}>
+                                {shift.closingCountedAmount != null
+                                  ? formatAmount(shift.closingCountedAmount)
+                                  : "—"}
+                              </td>
+                            );
+                          case "varianceAmount":
+                            return (
+                              <td key={col.key} className={`${tableBodyCellNum} ${td}`}>
+                                {shift.varianceAmount != null
+                                  ? formatAmount(shift.varianceAmount)
+                                  : "—"}
+                              </td>
+                            );
+                          default:
+                            return <td key={col.key} className={`${tableBodyCell} ${td}`} />;
+                        }
+                        })}
                       </tr>
                     ))
                   )}

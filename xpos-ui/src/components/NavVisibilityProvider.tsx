@@ -212,27 +212,35 @@ export function NavVisibilityProvider({ children }: { children: React.ReactNode 
 
   const resetAdminToDefaults = useCallback(() => {
     if (!orgId) return;
+    // Preserve non-nav feature keys that live in the admin map (if any)
+    const preserved = Object.fromEntries(
+      Object.entries(adminVisibility).filter(([k]) => !k.startsWith("/"))
+    );
     mutation.mutate({
-      admin: {},
+      admin: preserved,
       operator: operatorVisibility,
       header: headerVisibility,
       adminLabels,
       operatorLabels,
       headerLabels,
     });
-  }, [orgId, operatorVisibility, headerVisibility, adminLabels, operatorLabels, headerLabels, mutation]);
+  }, [orgId, adminVisibility, operatorVisibility, headerVisibility, adminLabels, operatorLabels, headerLabels, mutation]);
 
   const resetOperatorToDefaults = useCallback(() => {
     if (!orgId) return;
+    // Preserve non-nav keys (menuOrder.*, stdStockCount.*, assistant.showWidget)
+    const preserved = Object.fromEntries(
+      Object.entries(operatorVisibility).filter(([k]) => !k.startsWith("/"))
+    );
     mutation.mutate({
       admin: adminVisibility,
-      operator: {},
+      operator: preserved,
       header: headerVisibility,
       adminLabels,
       operatorLabels,
       headerLabels,
     });
-  }, [orgId, adminVisibility, headerVisibility, adminLabels, operatorLabels, headerLabels, mutation]);
+  }, [orgId, adminVisibility, operatorVisibility, headerVisibility, adminLabels, operatorLabels, headerLabels, mutation]);
 
   const resetHeaderToDefaults = useCallback(() => {
     if (!orgId) return;
@@ -248,15 +256,19 @@ export function NavVisibilityProvider({ children }: { children: React.ReactNode 
 
   const resetAdminLabels = useCallback(() => {
     if (!orgId) return;
+    // Preserve non-nav settings stored in adminLabels (goods receipt max qty, toast time, POS layout/appearance)
+    const preserved = Object.fromEntries(
+      Object.entries(adminLabels).filter(([k]) => !k.startsWith("/"))
+    );
     mutation.mutate({
       admin: adminVisibility,
       operator: operatorVisibility,
       header: headerVisibility,
-      adminLabels: {},
+      adminLabels: preserved,
       operatorLabels,
       headerLabels,
     });
-  }, [orgId, adminVisibility, operatorVisibility, headerVisibility, operatorLabels, headerLabels, mutation]);
+  }, [orgId, adminVisibility, operatorVisibility, headerVisibility, adminLabels, operatorLabels, headerLabels, mutation]);
 
   const resetOperatorLabels = useCallback(() => {
     if (!orgId) return;

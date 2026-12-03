@@ -12,7 +12,7 @@ import {
   type TableDefinition,
   type TableCategory,
 } from "@/config/tableCustomizationRegistry";
-import { ConfirmDialog, tableBodyRowZebra } from "@/components/ui";
+import { ConfirmDialog, CountBadge, tableBodyRowZebra } from "@/components/ui";
 import {
   Eye,
   EyeOff,
@@ -83,6 +83,7 @@ function ColumnLabelInput({
       {customLabel && (
         <button
           type="button"
+          onMouseDown={(e) => e.preventDefault()}
           onClick={() => {
             setLocalValue("");
             setColumnLabel(tableId, columnKey, "", true);
@@ -218,7 +219,7 @@ export function TableCustomizationSettingsSection() {
                 : "border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
             }`}
           >
-            All tables ({TABLE_LIST.length})
+            <span className="inline-flex items-center gap-1.5">All tables <CountBadge count={TABLE_LIST.length} active={activeCategory === "all"} size="sm" /></span>
           </button>
           {TABLE_CATEGORIES.map((cat) => {
             const count = TABLE_LIST.filter((t) => t.category === cat).length;
@@ -234,7 +235,7 @@ export function TableCustomizationSettingsSection() {
                     : "border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
                 }`}
               >
-                {cat} ({count})
+                <span className="inline-flex items-center gap-1.5">{cat} <CountBadge count={count} active={isActive} size="sm" /></span>
               </button>
             );
           })}

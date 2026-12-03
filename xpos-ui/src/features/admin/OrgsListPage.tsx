@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { usePageSizeState } from "@/hooks/usePageSizeState";
+import { useTableCustomization } from "@/contexts/TableCustomizationContext";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useAppSelector } from "@/hooks/useAppSelector";
 import { selectToken } from "@/store/selectors/authSelectors";
@@ -19,6 +20,7 @@ import {
   TableSearchInput,
   FormLabel,
   tableBodyRow,
+  tableBodyRowZebra,
   tableHeadCell,
   tableBodyCell,
   tableStickyFirstBody,
@@ -48,6 +50,7 @@ const ORG_SORT = {
 };
 
 export function OrgsListPage() {
+  const tableCustom = useTableCustomization("orgs");
   const token = useAppSelector(selectToken);
   const queryClient = useQueryClient();
   const toast = useToast();
@@ -237,32 +240,29 @@ export function OrgsListPage() {
 
   const orgTableHead = (
     <tr>
-      <TableRowNumberHead />
-      <SortableTableHead
-        columnKey="name"
-        label="Name"
-        sortColumn={sortColumn}
-        sortDirection={sortDirection}
-        onSort={toggleSort}
-        className={tableHeadCell}
-      />
-      <SortableTableHead
-        columnKey="status"
-        label="Status"
-        sortColumn={sortColumn}
-        sortDirection={sortDirection}
-        onSort={toggleSort}
-        className={tableHeadCell}
-      />
-      <SortableTableHead
-        columnKey="actions"
-        label="Actions"
-        sortColumn={sortColumn}
-        sortDirection={sortDirection}
-        onSort={toggleSort}
-        sortable={false}
-        className={tableHeadCell}
-      />
+      {tableCustom.showRowNumbers && (
+        <TableRowNumberHead className={tableCustom.densityStyles.th} />
+      )}
+      {tableCustom.visibleColumns.map((col) => {
+        const alignCls =
+          col.align === "right"
+            ? "text-right"
+            : col.align === "center"
+              ? "text-center"
+              : "text-left";
+        return (
+          <SortableTableHead
+            key={col.key}
+            columnKey={col.key}
+            label={col.label}
+            sortColumn={sortColumn}
+            sortDirection={sortDirection}
+            onSort={toggleSort}
+            sortable={col.sortable !== false}
+            className={`${tableHeadCell} ${tableCustom.densityStyles.th} ${alignCls}`}
+          />
+        );
+      })}
     </tr>
   );
 
@@ -305,7 +305,7 @@ export function OrgsListPage() {
               {filteredOrgs.length === 0 ? (
                 <tr>
                   <td
-                    colSpan={4}
+                    colSpan={(tableCustom.showRowNumbers ? 1 : 0) + tableCustom.visibleColumns.length}
                     className={tableEmptyCell}
                   >
                     {orgs.length === 0 ? "No organizations yet. Add one to get started." : "No results match your search."}
@@ -315,45 +315,70 @@ export function OrgsListPage() {
                 filteredOrgs.map((org: Org, index) => (
                   <tr
                     key={org.id}
-                    className={tableBodyRow}
+                    className={`${tableBodyRow} ${tableCustom.zebraStriping && (index) % 2 === 1 ? tableBodyRowZebra : ""}`}
                   >
-                    <TableRowNumberCell page={page} pageSize={size} indexInPage={index} />
-                    <td className={tableStickyFirstBody}>
-                      {org.name}
-                    </td>
-                    <td className={tableBodyCell}>
-                      <Badge status={org.status}>{org.status}</Badge>
-                    </td>
-                    <td className={tableBodyCell}>
-                      <div className="flex justify-start gap-2">
-                        <IconButton
-                          onClick={() => openEdit(org)}
-                          title={`Edit ${org.name}`}
-                          aria-label={`Edit ${org.name}`}
-                        >
-                          <Pencil className="h-4 w-4" />
-                        </IconButton>
-                        {org.status === "ACTIVE" && (
-                          <IconButton
-                            onClick={() => setConfirmDeactivate(org)}
-                            title={`Deactivate ${org.name}`}
-                            aria-label={`Deactivate ${org.name}`}
-                          >
-                            <Ban className="h-4 w-4" />
-                          </IconButton>
-                        )}
-                        {(org.status === "ACTIVE" || org.status === "INACTIVE") && (
-                          <IconButton
-                            variant="danger"
-                            onClick={() => setConfirmDelete(org)}
-                            title={`Delete ${org.name}`}
-                            aria-label={`Delete ${org.name}`}
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </IconButton>
-                        )}
-                      </div>
-                    </td>
+                    {tableCustom.showRowNumbers && (
+                      <TableRowNumberCell page={page} pageSize={size} indexInPage={index} className={tableCustom.densityStyles.td} />
+                    )}
+                    {tableCustom.visibleColumns.map((col, colIdx) => {
+                      const alignCls =
+                        col.align === "right"
+                          ? "text-right"
+                          : col.align === "center"
+                            ? "text-center"
+                            : "text-left";
+                      const isSticky = colIdx === 0 || col.key === "name";
+                      const cellCls = `${isSticky ? tableStickyFirstBody : tableBodyCell} ${tableCustom.densityStyles.td} ${alignCls}`;
+                      switch (col.key) {
+                        case "name":
+                          return (
+                            <td key={col.key} className={cellCls}>
+                              {org.name}
+                            </td>
+                          );
+                        case "status":
+                          return (
+                            <td key={col.key} className={cellCls}>
+                              <Badge status={org.status}>{org.status}</Badge>
+                            </td>
+                          );
+                        case "actions":
+                          return (
+                            <td key={col.key} className={cellCls}>
+                              <div className="flex justify-start gap-2">
+                                <IconButton
+                                  onClick={() => openEdit(org)}
+                                  title={`Edit ${org.name}`}
+                                  aria-label={`Edit ${org.name}`}
+                                >
+                                  <Pencil className="h-4 w-4" />
+                                </IconButton>
+                                {org.status === "ACTIVE" && (
+                                  <IconButton
+                                    onClick={() => setConfirmDeactivate(org)}
+                                    title={`Deactivate ${org.name}`}
+                                    aria-label={`Deactivate ${org.name}`}
+                                  >
+                                    <Ban className="h-4 w-4" />
+                                  </IconButton>
+                                )}
+                                {(org.status === "ACTIVE" || org.status === "INACTIVE") && (
+                                  <IconButton
+                                    variant="danger"
+                                    onClick={() => setConfirmDelete(org)}
+                                    title={`Delete ${org.name}`}
+                                    aria-label={`Delete ${org.name}`}
+                                  >
+                                    <Trash2 className="h-4 w-4" />
+                                  </IconButton>
+                                )}
+                              </div>
+                            </td>
+                          );
+                        default:
+                          return null;
+                      }
+                    })}
                   </tr>
                 ))
               )}

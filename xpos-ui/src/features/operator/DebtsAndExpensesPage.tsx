@@ -56,6 +56,7 @@ import {
   TableSearchInput,
   DateInput,
   tableBodyRow,
+  tableBodyRowZebra,
   tableStickyFirstCell,
   tableStickyHeadCell,
   tableRowNoHead,
@@ -84,6 +85,7 @@ import {
 } from "@/utils/issuedByStorage";
 import { useToast } from "@/contexts/ToastContext";
 import { useFormCustomization } from "@/contexts/FormCustomizationContext";
+import { useTableCustomization } from "@/contexts/TableCustomizationContext";
 import {
   setStoredTablePageSize,
 } from "@/utils/tablePaginationStorage";
@@ -474,6 +476,8 @@ export function DebtsAndExpensesPage({
   // -----------------------------------------------------------------------
   // Debts state
   // -----------------------------------------------------------------------
+  const debtsTableCustom = useTableCustomization("customer-debts");
+  const expensesTableCustom = useTableCustomization("misc-expenses");
   const [debtsPage, setDebtsPage] = useState(0);
   const [debtsPageSize, setDebtsPageSize] = usePageSizeState("debts-panel", DEFAULT_DEBTS_PAGE_SIZE, [10, 20, 50, 100]);
   const [debtFormOpen, setDebtFormOpen] = useState(false);
@@ -1133,37 +1137,6 @@ export function DebtsAndExpensesPage({
     return sortedDebts.slice(start, start + debtsPageSize);
   }, [debtSearchActive, sortedDebts, debtsPage, debtsPageSize]);
 
-  const showDebtPhoneCol = useMemo(
-    () =>
-      filteredDebts.some(
-        (d: CustomerDebtResponse) =>
-          !!d.customerPhone && d.customerPhone.trim() !== "" && d.customerPhone !== "—"
-      ),
-    [filteredDebts]
-  );
-  const showDebtDueCol = useMemo(
-    () =>
-      filteredDebts.some(
-        (d: CustomerDebtResponse) =>
-          !!d.dueDate && d.dueDate !== "" && d.dueDate !== "—"
-      ),
-    [filteredDebts]
-  );
-  const showDebtIssuedByCol = useMemo(
-    () =>
-      filteredDebts.some(
-        (d: CustomerDebtResponse) =>
-          !!d.issuedBy && d.issuedBy.trim() !== "" && d.issuedBy !== "—"
-      ),
-    [filteredDebts]
-  );
-  const showDebtNotesCol = useMemo(
-    () =>
-      filteredDebts.some(
-        (d: CustomerDebtResponse) => !!d.notes && d.notes.trim() !== ""
-      ),
-    [filteredDebts]
-  );
   const debtTotalElements = sortedDebts.length;
 
   const filteredGroupedDebts = useMemo(() => {
@@ -1604,22 +1577,6 @@ export function DebtsAndExpensesPage({
     return sortedExpenses.slice(start, start + expensesPageSize);
   }, [expSearchActive, sortedExpenses, expensesPage, expensesPageSize]);
 
-  const showExpIncurredByCol = useMemo(
-    () =>
-      sortedExpenses.some(
-        (e: MiscExpenseResponse) =>
-          !!e.incurredBy && e.incurredBy.trim() !== "" && e.incurredBy !== "—"
-      ),
-    [sortedExpenses]
-  );
-  const showExpReceiptRefCol = useMemo(
-    () =>
-      sortedExpenses.some(
-        (e: MiscExpenseResponse) =>
-          !!e.receiptRef && e.receiptRef.trim() !== "" && e.receiptRef !== "—"
-      ),
-    [sortedExpenses]
-  );
   const expTotalElements = sortedExpenses.length;
   const filteredGroupedExpenses = useMemo(() => {
     if (!expSearchActive) return serverGroupedExpenses;
@@ -2144,11 +2101,13 @@ export function DebtsAndExpensesPage({
                       <table className="w-full min-w-full divide-y divide-slate-200 dark:divide-slate-600 xl:min-w-[1100px]">
                         <thead className="bg-slate-50 dark:bg-slate-700">
                           <tr>
-                            <TableRowNumberHead className={`${tableRowNoHead} hidden xl:table-cell`} />
+                            {debtsTableCustom.showRowNumbers && (
+                              <TableRowNumberHead className={`${tableRowNoHead} ${debtsTableCustom.densityStyles.th} hidden xl:table-cell`} />
+                            )}
                             {debtGroupBy !== "none" ? (
                               <>
                                 <th
-                                  className={`${tableStickyHeadCell} px-2 py-2 text-left text-xs font-semibold text-slate-700 sm:text-sm xl:px-6 xl:py-3 xl:text-xl dark:text-slate-300`}
+                                  className={`${tableStickyHeadCell} ${debtsTableCustom.densityStyles.th} text-left font-semibold text-slate-700 dark:text-slate-300`}
                                 >
                                   {debtGroupBy === "customer"
                                     ? "Customer"
@@ -2158,131 +2117,65 @@ export function DebtsAndExpensesPage({
                                         ? "Status"
                                         : "Date"}
                                 </th>
-                                <th className="px-2 py-2 text-left text-xs font-semibold text-slate-700 sm:text-sm xl:px-6 xl:py-3 xl:text-xl dark:text-slate-300">
+                                <th className={`${debtsTableCustom.densityStyles.th} text-left font-semibold text-slate-700 dark:text-slate-300`}>
                                   Original
                                 </th>
-                                <th className="px-2 py-2 text-left text-xs font-semibold text-slate-700 sm:text-sm xl:px-6 xl:py-3 xl:text-xl dark:text-slate-300">
+                                <th className={`${debtsTableCustom.densityStyles.th} text-left font-semibold text-slate-700 dark:text-slate-300`}>
                                   Repaid
                                 </th>
-                                <th className="px-2 py-2 text-left text-xs font-semibold text-slate-700 sm:text-sm xl:px-6 xl:py-3 xl:text-xl dark:text-slate-300">
+                                <th className={`${debtsTableCustom.densityStyles.th} text-left font-semibold text-slate-700 dark:text-slate-300`}>
                                   Balance
                                 </th>
                               </>
                             ) : (
-                              <>
-                                <SortableTableHead
-                                  columnKey="customer"
-                                  label="Customer"
-                                  sortColumn={debtSortColumn}
-                                  sortDirection={debtSortDirection}
-                                  onSort={toggleDebtSort}
-                                  className={`${tableStickyHeadCell} px-2 py-2 text-left text-xs font-semibold text-slate-700 sm:text-sm xl:px-6 xl:py-3 xl:text-xl dark:text-slate-300`}
-                                />
-                                {showDebtPhoneCol && (
+                              debtsTableCustom.visibleColumns.map((col, colIdx) => {
+                                const sortKey =
+                                  col.key === "customerName"
+                                    ? "customer"
+                                    : col.key === "customerPhone"
+                                      ? "phone"
+                                      : col.key === "dueDate"
+                                        ? "due"
+                                        : col.key === "createdAt"
+                                          ? "created"
+                                          : col.key;
+                                const alignCls =
+                                  col.align === "right"
+                                    ? "text-right"
+                                    : col.align === "center"
+                                      ? "text-center"
+                                      : "text-left";
+                                const isSticky = colIdx === 0 || col.key === "customerName";
+                                return (
                                   <SortableTableHead
-                                    columnKey="phone"
-                                    label="Phone"
+                                    key={col.key}
+                                    columnKey={sortKey}
+                                    label={col.label}
                                     sortColumn={debtSortColumn}
                                     sortDirection={debtSortDirection}
                                     onSort={toggleDebtSort}
-                                    className="px-2 py-2 text-left text-xs font-semibold text-slate-700 sm:text-sm xl:px-6 xl:py-3 xl:text-xl dark:text-slate-300"
+                                    sortable={col.sortable !== false}
+                                    className={`${isSticky ? tableStickyHeadCell : ""} ${debtsTableCustom.densityStyles.th} ${alignCls} font-semibold text-slate-700 dark:text-slate-300`}
                                   />
-                                )}
-                                <SortableTableHead
-                                  columnKey="amount"
-                                  label="Original"
-                                  sortColumn={debtSortColumn}
-                                  sortDirection={debtSortDirection}
-                                  onSort={toggleDebtSort}
-                                  className="px-2 py-2 text-left text-xs font-semibold text-slate-700 sm:text-sm xl:px-6 xl:py-3 xl:text-xl dark:text-slate-300"
-                                />
-                                <SortableTableHead
-                                  columnKey="amountSettled"
-                                  label="Repaid"
-                                  sortColumn={debtSortColumn}
-                                  sortDirection={debtSortDirection}
-                                  onSort={toggleDebtSort}
-                                  className="px-2 py-2 text-left text-xs font-semibold text-slate-700 sm:text-sm xl:px-6 xl:py-3 xl:text-xl dark:text-slate-300"
-                                />
-                                <SortableTableHead
-                                  columnKey="outstanding"
-                                  label="Balance"
-                                  sortColumn={debtSortColumn}
-                                  sortDirection={debtSortDirection}
-                                  onSort={toggleDebtSort}
-                                  className="px-2 py-2 text-left text-xs font-semibold text-slate-700 sm:text-sm xl:px-6 xl:py-3 xl:text-xl dark:text-slate-300"
-                                />
-                                <SortableTableHead
-                                  columnKey="status"
-                                  label="Status"
-                                  sortColumn={debtSortColumn}
-                                  sortDirection={debtSortDirection}
-                                  onSort={toggleDebtSort}
-                                  className="px-2 py-2 text-left text-xs font-semibold text-slate-700 sm:text-sm xl:px-6 xl:py-3 xl:text-xl dark:text-slate-300"
-                                />
-                                {showDebtDueCol && (
-                                  <SortableTableHead
-                                    columnKey="due"
-                                    label="Due"
-                                    sortColumn={debtSortColumn}
-                                    sortDirection={debtSortDirection}
-                                    onSort={toggleDebtSort}
-                                    className="px-2 py-2 text-left text-xs font-semibold text-slate-700 sm:text-sm xl:px-6 xl:py-3 xl:text-xl dark:text-slate-300"
-                                  />
-                                )}
-                                {showDebtIssuedByCol && (
-                                  <SortableTableHead
-                                    columnKey="issuedBy"
-                                    label="Issued by"
-                                    sortColumn={debtSortColumn}
-                                    sortDirection={debtSortDirection}
-                                    onSort={toggleDebtSort}
-                                    className="px-2 py-2 text-left text-xs font-semibold text-slate-700 sm:text-sm xl:px-6 xl:py-3 xl:text-xl dark:text-slate-300"
-                                  />
-                                )}
-                                <SortableTableHead
-                                  columnKey="created"
-                                  label="Created"
-                                  sortColumn={debtSortColumn}
-                                  sortDirection={debtSortDirection}
-                                  onSort={toggleDebtSort}
-                                  className="hidden px-4 py-3 text-left text-lg font-semibold text-slate-700 sm:px-6 sm:py-3 sm:text-xl xl:table-cell dark:text-slate-300"
-                                />
-                                {showDebtNotesCol && (
-                                  <SortableTableHead
-                                    columnKey="notes"
-                                    label="Notes"
-                                    sortColumn={debtSortColumn}
-                                    sortDirection={debtSortDirection}
-                                    onSort={toggleDebtSort}
-                                    className="hidden px-4 py-3 text-left text-lg font-semibold text-slate-700 sm:px-6 sm:py-3 sm:text-xl xl:table-cell dark:text-slate-300"
-                                  />
-                                )}
-                                <SortableTableHead
-                                  columnKey="actions"
-                                  label="Actions"
-                                  sortColumn={debtSortColumn}
-                                  sortDirection={debtSortDirection}
-                                  onSort={toggleDebtSort}
-                                  sortable={false}
-                                  className="px-2 py-2 text-left text-xs font-semibold text-slate-700 sm:text-sm xl:px-6 xl:py-3 xl:text-xl dark:text-slate-300"
-                                />
-                              </>
+                                );
+                              })
                             )}
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-200 dark:divide-slate-600">
                           {debtGroupBy !== "none" ? (
                             filteredGroupedDebts.map((group, index) => (
-                              <tr key={group.groupKey} className={tableBodyRow}>
-                                <TableRowNumberCell
-                                  className={`${tableRowNoCell} hidden xl:table-cell`}
-                                  page={0}
-                                  pageSize={filteredGroupedDebts.length}
-                                  indexInPage={index}
-                                />
+                              <tr key={group.groupKey} className={`${tableBodyRow} ${debtsTableCustom.zebraStriping && (index) % 2 === 1 ? tableBodyRowZebra : ""}`}>
+                                {debtsTableCustom.showRowNumbers && (
+                                  <TableRowNumberCell
+                                    className={`${tableRowNoCell} ${debtsTableCustom.densityStyles.td} hidden xl:table-cell`}
+                                    page={0}
+                                    pageSize={filteredGroupedDebts.length}
+                                    indexInPage={index}
+                                  />
+                                )}
                                 <td
-                                  className={`${tableStickyFirstCell} px-2 py-1.5 text-xs font-bold text-slate-900 sm:text-sm xl:px-6 xl:py-2.5 xl:text-xl dark:text-white`}
+                                  className={`${tableStickyFirstCell} ${debtsTableCustom.densityStyles.td} font-bold text-slate-900 dark:text-white`}
                                 >
                                   <div className="flex items-center gap-2">
                                     <span>{group.groupLabel}</span>
@@ -2291,264 +2184,318 @@ export function DebtsAndExpensesPage({
                                     </span>
                                   </div>
                                 </td>
-                                <td className="px-2 py-1.5 text-left text-xs font-semibold tabular-nums text-slate-700 sm:text-sm xl:px-6 xl:py-2.5 xl:text-xl dark:text-slate-300">
+                                <td className={`${debtsTableCustom.densityStyles.td} text-left font-semibold tabular-nums text-slate-700 dark:text-slate-300`}>
                                   {formatAmount(group.totalAmount)}
                                 </td>
-                                <td className="px-2 py-1.5 text-left text-xs font-semibold tabular-nums text-emerald-600 sm:text-sm xl:px-6 xl:py-2.5 xl:text-xl dark:text-emerald-400">
+                                <td className={`${debtsTableCustom.densityStyles.td} text-left font-semibold tabular-nums text-emerald-600 dark:text-emerald-400`}>
                                   {formatAmount(group.totalAmountSettled)}
                                 </td>
-                                <td className="px-2 py-1.5 text-left text-xs font-bold tabular-nums text-red-600 sm:text-sm xl:px-6 xl:py-2.5 xl:text-xl dark:text-red-400">
+                                <td className={`${debtsTableCustom.densityStyles.td} text-left font-bold tabular-nums text-red-600 dark:text-red-400`}>
                                   {formatAmount(group.totalOutstanding)}
                                 </td>
                               </tr>
                             ))
                           ) : (
                             visibleDebts.map((d: CustomerDebtResponse, index) => (
-                              <tr key={d.id} className={tableBodyRow}>
-                                <TableRowNumberCell className={`${tableRowNoCell} hidden xl:table-cell`} page={debtsPage} pageSize={debtsPageSize} indexInPage={index} />
-                                <td
-                                  className={`${tableStickyFirstCell} px-2 py-1.5 text-xs font-bold text-slate-900 sm:text-sm xl:px-6 xl:py-2.5 xl:text-xl dark:text-white ${
-                                    inlineNameDebtId !== d.id
-                                      ? "cursor-pointer hover:underline"
-                                      : ""
-                                  }`}
-                                  onClick={() => {
-                                    if (inlineNameDebtId !== d.id) {
-                                      startInlineName(d);
-                                    }
-                                  }}
-                                  title={
-                                    inlineNameDebtId !== d.id
-                                      ? "Click to fix customer name"
-                                      : undefined
-                                  }
-                                >
-                                  {inlineNameDebtId === d.id ? (
-                                    (() => {
-                                      const trimmed = inlineNameValue.trim();
-                                      const empty = trimmed === "";
-                                      const unchanged = trimmed === d.customerName;
+                              <tr key={d.id} className={`${tableBodyRow} ${debtsTableCustom.zebraStriping && (index) % 2 === 1 ? tableBodyRowZebra : ""}`}>
+                                {debtsTableCustom.showRowNumbers && (
+                                  <TableRowNumberCell className={`${tableRowNoCell} ${debtsTableCustom.densityStyles.td} hidden xl:table-cell`} page={debtsPage} pageSize={debtsPageSize} indexInPage={index} />
+                                )}
+                                {debtsTableCustom.visibleColumns.map((col, colIdx) => {
+                                  const alignCls =
+                                    col.align === "right"
+                                      ? "text-right"
+                                      : col.align === "center"
+                                        ? "text-center"
+                                        : "text-left";
+                                  const tdBase = `${colIdx === 0 || col.key === "customerName" ? tableStickyFirstCell : ""} ${debtsTableCustom.densityStyles.td} ${alignCls}`;
+                                  switch (col.key) {
+                                    case "customerName":
                                       return (
-                                        <div
-                                          className="flex flex-wrap items-center gap-2"
-                                          onClick={(ev) => ev.stopPropagation()}
+                                        <td
+                                          key={col.key}
+                                          className={`${tdBase} font-bold text-slate-900 dark:text-white ${
+                                            inlineNameDebtId !== d.id
+                                              ? "cursor-pointer hover:underline"
+                                              : ""
+                                          }`}
+                                          onClick={() => {
+                                            if (inlineNameDebtId !== d.id) {
+                                              startInlineName(d);
+                                            }
+                                          }}
+                                          title={
+                                            inlineNameDebtId !== d.id
+                                              ? "Click to fix customer name"
+                                              : undefined
+                                          }
                                         >
-                                          <div className="flex items-center gap-1.5">
-                                            <input
-                                              autoFocus
-                                              type="text"
-                                              value={inlineNameValue}
-                                              disabled={inlineNameSubmitting}
-                                              onChange={(ev) => setInlineNameValue(ev.target.value)}
-                                              onFocus={(ev) => ev.currentTarget.select()}
-                                              onKeyDown={(ev) => {
-                                                if (ev.key === "Enter") {
-                                                  ev.preventDefault();
-                                                  void submitInlineName(d);
-                                                } else if (ev.key === "Escape") {
-                                                  ev.preventDefault();
-                                                  cancelInlineName();
-                                                }
-                                              }}
-                                              aria-invalid={empty}
-                                              aria-label={`Edit customer name for ${d.customerName}`}
-                                              className={`w-44 rounded border px-2 py-1.5 text-sm focus:outline-none focus:ring-1 ${
-                                                empty
-                                                  ? "border-red-400 bg-red-50 text-red-900 focus:border-red-500 focus:ring-red-500 dark:border-red-600 dark:bg-red-950/40 dark:text-red-200"
-                                                  : "border-primary-300 bg-white text-slate-900 focus:border-primary-500 focus:ring-primary-500 dark:border-primary-700 dark:bg-slate-900 dark:text-white"
-                                              }`}
-                                            />
-                                            <button
-                                              type="button"
-                                              onClick={() => void submitInlineName(d)}
-                                              disabled={inlineNameSubmitting || empty || unchanged}
-                                              className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-emerald-300 bg-emerald-50 text-emerald-700 shadow-sm hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-40 dark:border-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300 dark:hover:bg-emerald-900/50"
-                                              aria-label="Save name"
-                                              title="Save (Enter)"
-                                            >
-                                              {inlineNameSubmitting ? (
-                                                <Loader2 className="h-5 w-5 animate-spin" />
-                                              ) : (
-                                                <Check className="h-5 w-5" />
-                                              )}
-                                            </button>
-                                            <button
-                                              type="button"
-                                              onClick={cancelInlineName}
-                                              disabled={inlineNameSubmitting}
-                                              className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-600 shadow-sm hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
-                                              aria-label="Cancel"
-                                              title="Cancel (Esc)"
-                                            >
-                                              <X className="h-5 w-5" />
-                                            </button>
-                                          </div>
-                                          {empty && (
-                                            <span className="w-full text-xs text-red-600 dark:text-red-400">
-                                              Name cannot be empty.
-                                            </span>
+                                          {inlineNameDebtId === d.id ? (
+                                            (() => {
+                                              const trimmed = inlineNameValue.trim();
+                                              const empty = trimmed === "";
+                                              const unchanged = trimmed === d.customerName;
+                                              return (
+                                                <div
+                                                  className="flex flex-wrap items-center gap-2"
+                                                  onClick={(ev) => ev.stopPropagation()}
+                                                >
+                                                  <div className="flex items-center gap-1.5">
+                                                    <input
+                                                      autoFocus
+                                                      type="text"
+                                                      value={inlineNameValue}
+                                                      disabled={inlineNameSubmitting}
+                                                      onChange={(ev) => setInlineNameValue(ev.target.value)}
+                                                      onFocus={(ev) => ev.currentTarget.select()}
+                                                      onKeyDown={(ev) => {
+                                                        if (ev.key === "Enter") {
+                                                          ev.preventDefault();
+                                                          void submitInlineName(d);
+                                                        } else if (ev.key === "Escape") {
+                                                          ev.preventDefault();
+                                                          cancelInlineName();
+                                                        }
+                                                      }}
+                                                      aria-invalid={empty}
+                                                      aria-label={`Edit customer name for ${d.customerName}`}
+                                                      className={`w-44 rounded border px-2 py-1.5 text-sm focus:outline-none focus:ring-1 ${
+                                                        empty
+                                                          ? "border-red-400 bg-red-50 text-red-900 focus:border-red-500 focus:ring-red-500 dark:border-red-600 dark:bg-red-950/40 dark:text-red-200"
+                                                          : "border-primary-300 bg-white text-slate-900 focus:border-primary-500 focus:ring-primary-500 dark:border-primary-700 dark:bg-slate-900 dark:text-white"
+                                                      }`}
+                                                    />
+                                                    <button
+                                                      type="button"
+                                                      onClick={() => void submitInlineName(d)}
+                                                      disabled={inlineNameSubmitting || empty || unchanged}
+                                                      className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-emerald-300 bg-emerald-50 text-emerald-700 shadow-sm hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-40 dark:border-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300 dark:hover:bg-emerald-900/50"
+                                                      aria-label="Save name"
+                                                      title="Save (Enter)"
+                                                    >
+                                                      {inlineNameSubmitting ? (
+                                                        <Loader2 className="h-5 w-5 animate-spin" />
+                                                      ) : (
+                                                        <Check className="h-5 w-5" />
+                                                      )}
+                                                    </button>
+                                                    <button
+                                                      type="button"
+                                                      onClick={cancelInlineName}
+                                                      disabled={inlineNameSubmitting}
+                                                      className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-600 shadow-sm hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
+                                                      aria-label="Cancel"
+                                                      title="Cancel (Esc)"
+                                                    >
+                                                      <X className="h-5 w-5" />
+                                                    </button>
+                                                  </div>
+                                                  {empty && (
+                                                    <span className="w-full text-xs text-red-600 dark:text-red-400">
+                                                      Name cannot be empty.
+                                                    </span>
+                                                  )}
+                                                </div>
+                                              );
+                                            })()
+                                          ) : (
+                                            d.customerName
                                           )}
-                                        </div>
+                                        </td>
                                       );
-                                    })()
-                                  ) : (
-                                    d.customerName
-                                  )}
-                                </td>
-                                {showDebtPhoneCol && (
-                                  <td className="px-2 py-1.5 text-xs text-slate-600 sm:text-sm xl:px-6 xl:py-2.5 xl:text-xl dark:text-slate-400">{d.customerPhone ?? "—"}</td>
-                                )}
-                                <td className="px-2 py-1.5 text-left text-xs tabular-nums text-slate-600 sm:text-sm xl:px-6 xl:py-2.5 xl:text-xl dark:text-slate-400">{formatAmount(d.amount)}</td>
-                                <td
-                                  className={`px-2 py-1.5 text-left text-xs tabular-nums font-bold text-emerald-600 sm:text-sm xl:px-6 xl:py-2.5 xl:text-xl dark:text-emerald-400 ${
-                                    canRecordPayment(d) && inlinePayDebtId !== d.id
-                                      ? "cursor-pointer hover:underline"
-                                      : ""
-                                  }`}
-                                  onClick={() => {
-                                    if (canRecordPayment(d) && inlinePayDebtId !== d.id) {
-                                      startInlinePay(d);
-                                    }
-                                  }}
-                                  title={
-                                    canRecordPayment(d) && inlinePayDebtId !== d.id
-                                      ? "Click to record a payment"
-                                      : undefined
-                                  }
-                                >
-                                  {inlinePayDebtId === d.id ? (
-                                    (() => {
-                                      const err = validateInlinePay(inlinePayValue, d.outstanding);
-                                      const empty = inlinePayValue.trim() === "";
+                                    case "customerPhone":
                                       return (
-                                        <div
-                                          className="flex flex-wrap items-center gap-2"
-                                          onClick={(ev) => ev.stopPropagation()}
-                                        >
-                                          <div className="flex items-center gap-1.5">
-                                            <input
-                                              autoFocus
-                                              type="number"
-                                              step="0.01"
-                                              min="0.01"
-                                              max={d.outstanding}
-                                              value={inlinePayValue}
-                                              disabled={inlinePaySubmitting}
-                                              onChange={(ev) => setInlinePayValue(ev.target.value)}
-                                              onKeyDown={(ev) => {
-                                                if (ev.key === "Enter") {
-                                                  ev.preventDefault();
-                                                  void submitInlinePay(d);
-                                                } else if (ev.key === "Escape") {
-                                                  ev.preventDefault();
-                                                  cancelInlinePay();
-                                                }
-                                              }}
-                                              placeholder={`Max ${d.outstanding.toFixed(2)}`}
-                                              aria-invalid={!!err}
-                                              aria-label={`Record payment for ${d.customerName}`}
-                                              className={`w-32 rounded border px-2 py-1.5 text-sm tabular-nums focus:outline-none focus:ring-1 ${
-                                                err
-                                                  ? "border-red-400 bg-red-50 text-red-900 focus:border-red-500 focus:ring-red-500 dark:border-red-600 dark:bg-red-950/40 dark:text-red-200"
-                                                  : "border-emerald-300 bg-white text-slate-900 focus:border-emerald-500 focus:ring-emerald-500 dark:border-emerald-700 dark:bg-slate-900 dark:text-white"
-                                              }`}
-                                            />
-                                            <button
-                                              type="button"
-                                              onClick={() => void submitInlinePay(d)}
-                                              disabled={inlinePaySubmitting || !!err || empty}
-                                              className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-emerald-300 bg-emerald-50 text-emerald-700 shadow-sm hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-40 dark:border-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300 dark:hover:bg-emerald-900/50"
-                                              aria-label="Save payment"
-                                              title="Save payment (Enter)"
-                                            >
-                                              {inlinePaySubmitting ? (
-                                                <Loader2 className="h-5 w-5 animate-spin" />
-                                              ) : (
-                                                <Check className="h-5 w-5" />
-                                              )}
-                                            </button>
-                                            <button
-                                              type="button"
-                                              onClick={cancelInlinePay}
-                                              disabled={inlinePaySubmitting}
-                                              className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-600 shadow-sm hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
-                                              aria-label="Cancel"
-                                              title="Cancel (Esc)"
-                                            >
-                                              <X className="h-5 w-5" />
-                                            </button>
-                                          </div>
-                                          {err ? (
-                                            <span className="w-full text-xs text-red-600 dark:text-red-400">
-                                              {err}
-                                            </span>
-                                          ) : !empty ? (
-                                            <span className="w-full text-xs text-slate-500 dark:text-slate-400">
-                                              New balance {formatCurrency(d.outstanding - Number.parseFloat(inlinePayValue))}
-                                            </span>
-                                          ) : null}
-                                        </div>
+                                        <td key={col.key} className={`${tdBase} text-slate-600 dark:text-slate-400`}>
+                                          {d.customerPhone ?? "—"}
+                                        </td>
                                       );
-                                    })()
-                                  ) : (
-                                    formatAmount(d.amountSettled ?? 0)
-                                  )}
-                                </td>
-                                <td className="px-2 py-1.5 text-left text-xs tabular-nums font-bold text-red-600 sm:text-sm xl:px-6 xl:py-2.5 xl:text-xl dark:text-red-400">{formatAmount(d.outstanding)}</td>
-                                <td className="px-2 py-1.5 sm:px-6 sm:py-2.5">
-                                  <span
-                                    className={`inline-flex justify-start rounded-full px-2.5 py-0.5 text-left text-[11px] font-medium sm:text-xs ${
-                                      d.status === "OPEN" || d.status === "PARTIAL"
-                                        ? "bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-400"
-                                        : d.status === "CLOSED"
-                                          ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-400"
-                                          : "bg-slate-100 text-slate-700 dark:bg-slate-700 dark:text-slate-300"
-                                    }`}
-                                  >
-                                    {d.status === "CLOSED" ? "Closed" : d.status}
-                                  </span>
-                                </td>
-                                {showDebtDueCol && (
-                                  <td className="px-2 py-1.5 text-xs text-slate-600 sm:text-sm xl:px-6 xl:py-2.5 xl:text-xl dark:text-slate-400">{formatDate(d.dueDate)}</td>
-                                )}
-                                {showDebtIssuedByCol && (
-                                  <td className="px-2 py-1.5 text-xs text-slate-600 sm:text-sm xl:px-6 xl:py-2.5 xl:text-xl dark:text-slate-400">{d.issuedBy ?? "—"}</td>
-                                )}
-                                <td className="hidden px-4 py-2 text-lg text-slate-600 sm:px-6 sm:py-2.5 sm:text-xl xl:table-cell dark:text-slate-400">{formatDate(d.createdAt)}</td>
-                                {showDebtNotesCol && (
-                                  <td className="hidden max-w-[14rem] px-4 py-2 align-top text-lg text-slate-600 sm:px-6 sm:py-2.5 sm:text-xl xl:table-cell dark:text-slate-400">
-                                    {d.notes?.trim() ? (
-                                      <div className="max-h-24 overflow-y-auto whitespace-pre-wrap break-words">{d.notes}</div>
-                                    ) : (
-                                      "—"
-                                    )}
-                                  </td>
-                                )}
-                                <td className="px-2 py-1.5 text-left sm:px-6 sm:py-2.5">
-                                  {canRecordPayment(d) ? (
-                                    <div className="flex flex-wrap justify-start gap-1">
-                                      <button type="button" onClick={() => openSettleForm(d)} className="rounded p-1 text-emerald-600 hover:bg-emerald-50 sm:p-1.5 dark:text-emerald-400 dark:hover:bg-emerald-900/30" title="Record payment">
-                                        <Banknote className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
-                                      </button>
-                                      {canEditDebt(d) && (
-                                        <button type="button" onClick={() => openDebtEditForm(d)} className="rounded p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-700 sm:p-1.5 dark:text-slate-400 dark:hover:bg-slate-600 dark:hover:text-slate-200" title="Edit customer debt">
-                                          <Pencil className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
-                                        </button>
-                                      )}
-                                      {canClearDebt(d) && (
-                                        <button type="button" onClick={() => setClearDialogDebt(d)} className="rounded p-1 text-slate-500 hover:bg-red-50 hover:text-red-600 sm:p-1.5 dark:text-slate-400 dark:hover:bg-red-900/30 dark:hover:text-red-400" title="Clear debt">
-                                          <XCircle className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
-                                        </button>
-                                      )}
-                                    </div>
-                                  ) : (
-                                    canClearDebt(d) && (
-                                      <button type="button" onClick={() => setClearDialogDebt(d)} className="rounded p-1 text-slate-500 hover:bg-red-50 hover:text-red-600 sm:p-1.5 dark:text-slate-400 dark:hover:bg-red-900/30 dark:hover:text-red-400" title="Clear debt">
-                                        <XCircle className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
-                                      </button>
-                                    )
-                                  )}
-                                </td>
+                                    case "amount":
+                                      return (
+                                        <td key={col.key} className={`${tdBase} tabular-nums text-slate-600 dark:text-slate-400`}>
+                                          {formatAmount(d.amount)}
+                                        </td>
+                                      );
+                                    case "amountSettled":
+                                      return (
+                                        <td
+                                          key={col.key}
+                                          className={`${tdBase} tabular-nums font-bold text-emerald-600 dark:text-emerald-400 ${
+                                            canRecordPayment(d) && inlinePayDebtId !== d.id
+                                              ? "cursor-pointer hover:underline"
+                                              : ""
+                                          }`}
+                                          onClick={() => {
+                                            if (canRecordPayment(d) && inlinePayDebtId !== d.id) {
+                                              startInlinePay(d);
+                                            }
+                                          }}
+                                          title={
+                                            canRecordPayment(d) && inlinePayDebtId !== d.id
+                                              ? "Click to record a payment"
+                                              : undefined
+                                          }
+                                        >
+                                          {inlinePayDebtId === d.id ? (
+                                            (() => {
+                                              const err = validateInlinePay(inlinePayValue, d.outstanding);
+                                              const empty = inlinePayValue.trim() === "";
+                                              return (
+                                                <div
+                                                  className="flex flex-wrap items-center gap-2"
+                                                  onClick={(ev) => ev.stopPropagation()}
+                                                >
+                                                  <div className="flex items-center gap-1.5">
+                                                    <input
+                                                      autoFocus
+                                                      type="number"
+                                                      step="0.01"
+                                                      min="0.01"
+                                                      max={d.outstanding}
+                                                      value={inlinePayValue}
+                                                      disabled={inlinePaySubmitting}
+                                                      onChange={(ev) => setInlinePayValue(ev.target.value)}
+                                                      onKeyDown={(ev) => {
+                                                        if (ev.key === "Enter") {
+                                                          ev.preventDefault();
+                                                          void submitInlinePay(d);
+                                                        } else if (ev.key === "Escape") {
+                                                          ev.preventDefault();
+                                                          cancelInlinePay();
+                                                        }
+                                                      }}
+                                                      placeholder={`Max ${d.outstanding.toFixed(2)}`}
+                                                      aria-invalid={!!err}
+                                                      aria-label={`Record payment for ${d.customerName}`}
+                                                      className={`w-32 rounded border px-2 py-1.5 text-sm tabular-nums focus:outline-none focus:ring-1 ${
+                                                        err
+                                                          ? "border-red-400 bg-red-50 text-red-900 focus:border-red-500 focus:ring-red-500 dark:border-red-600 dark:bg-red-950/40 dark:text-red-200"
+                                                          : "border-emerald-300 bg-white text-slate-900 focus:border-emerald-500 focus:ring-emerald-500 dark:border-emerald-700 dark:bg-slate-900 dark:text-white"
+                                                      }`}
+                                                    />
+                                                    <button
+                                                      type="button"
+                                                      onClick={() => void submitInlinePay(d)}
+                                                      disabled={inlinePaySubmitting || !!err || empty}
+                                                      className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-emerald-300 bg-emerald-50 text-emerald-700 shadow-sm hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-40 dark:border-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300 dark:hover:bg-emerald-900/50"
+                                                      aria-label="Save payment"
+                                                      title="Save payment (Enter)"
+                                                    >
+                                                      {inlinePaySubmitting ? (
+                                                        <Loader2 className="h-5 w-5 animate-spin" />
+                                                      ) : (
+                                                        <Check className="h-5 w-5" />
+                                                      )}
+                                                    </button>
+                                                    <button
+                                                      type="button"
+                                                      onClick={cancelInlinePay}
+                                                      disabled={inlinePaySubmitting}
+                                                      className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-600 shadow-sm hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
+                                                      aria-label="Cancel"
+                                                      title="Cancel (Esc)"
+                                                    >
+                                                      <X className="h-5 w-5" />
+                                                    </button>
+                                                  </div>
+                                                  {err ? (
+                                                    <span className="w-full text-xs text-red-600 dark:text-red-400">
+                                                      {err}
+                                                    </span>
+                                                  ) : !empty ? (
+                                                    <span className="w-full text-xs text-slate-500 dark:text-slate-400">
+                                                      New balance {formatCurrency(d.outstanding - Number.parseFloat(inlinePayValue))}
+                                                    </span>
+                                                  ) : null}
+                                                </div>
+                                              );
+                                            })()
+                                          ) : (
+                                            formatAmount(d.amountSettled ?? 0)
+                                          )}
+                                        </td>
+                                      );
+                                    case "outstanding":
+                                      return (
+                                        <td key={col.key} className={`${tdBase} tabular-nums font-bold text-red-600 dark:text-red-400`}>
+                                          {formatAmount(d.outstanding)}
+                                        </td>
+                                      );
+                                    case "status":
+                                      return (
+                                        <td key={col.key} className={tdBase}>
+                                          <span
+                                            className={`inline-flex justify-start rounded-full px-2.5 py-0.5 text-left text-[11px] font-medium sm:text-xs ${
+                                              d.status === "OPEN" || d.status === "PARTIAL"
+                                                ? "bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-400"
+                                                : d.status === "CLOSED"
+                                                  ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-400"
+                                                  : "bg-slate-100 text-slate-700 dark:bg-slate-700 dark:text-slate-300"
+                                            }`}
+                                          >
+                                            {d.status === "CLOSED" ? "Closed" : d.status}
+                                          </span>
+                                        </td>
+                                      );
+                                    case "dueDate":
+                                      return (
+                                        <td key={col.key} className={`${tdBase} text-slate-600 dark:text-slate-400`}>
+                                          {formatDate(d.dueDate)}
+                                        </td>
+                                      );
+                                    case "issuedBy":
+                                      return (
+                                        <td key={col.key} className={`${tdBase} text-slate-600 dark:text-slate-400`}>
+                                          {d.issuedBy ?? "—"}
+                                        </td>
+                                      );
+                                    case "createdAt":
+                                      return (
+                                        <td key={col.key} className={`${tdBase} text-slate-600 dark:text-slate-400`}>
+                                          {formatDate(d.createdAt)}
+                                        </td>
+                                      );
+                                    case "notes":
+                                      return (
+                                        <td key={col.key} className={`${tdBase} max-w-[14rem] align-top text-slate-600 dark:text-slate-400`}>
+                                          {d.notes?.trim() ? (
+                                            <div className="max-h-24 overflow-y-auto whitespace-pre-wrap break-words">{d.notes}</div>
+                                          ) : (
+                                            "—"
+                                          )}
+                                        </td>
+                                      );
+                                    case "actions":
+                                      return (
+                                        <td key={col.key} className={tdBase}>
+                                          {canRecordPayment(d) ? (
+                                            <div className="flex flex-wrap justify-start gap-1">
+                                              <button type="button" onClick={() => openSettleForm(d)} className="rounded p-1 text-emerald-600 hover:bg-emerald-50 sm:p-1.5 dark:text-emerald-400 dark:hover:bg-emerald-900/30" title="Record payment">
+                                                <Banknote className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+                                              </button>
+                                              {canEditDebt(d) && (
+                                                <button type="button" onClick={() => openDebtEditForm(d)} className="rounded p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-700 sm:p-1.5 dark:text-slate-400 dark:hover:bg-slate-600 dark:hover:text-slate-200" title="Edit customer debt">
+                                                  <Pencil className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+                                                </button>
+                                              )}
+                                              {canClearDebt(d) && (
+                                                <button type="button" onClick={() => setClearDialogDebt(d)} className="rounded p-1 text-slate-500 hover:bg-red-50 hover:text-red-600 sm:p-1.5 dark:text-slate-400 dark:hover:bg-red-900/30 dark:hover:text-red-400" title="Clear debt">
+                                                  <XCircle className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+                                                </button>
+                                              )}
+                                            </div>
+                                          ) : (
+                                            canClearDebt(d) && (
+                                              <button type="button" onClick={() => setClearDialogDebt(d)} className="rounded p-1 text-slate-500 hover:bg-red-50 hover:text-red-600 sm:p-1.5 dark:text-slate-400 dark:hover:bg-red-900/30 dark:hover:text-red-400" title="Clear debt">
+                                                <XCircle className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+                                              </button>
+                                            )
+                                          )}
+                                        </td>
+                                      );
+                                    default:
+                                      return null;
+                                  }
+                                })}
                               </tr>
                             ))
                           )}
@@ -2699,11 +2646,13 @@ export function DebtsAndExpensesPage({
                       <table className="w-full min-w-full divide-y divide-slate-200 dark:divide-slate-600 xl:min-w-[840px]">
                         <thead className="bg-slate-50 dark:bg-slate-700">
                           <tr>
-                            <TableRowNumberHead className={`${tableRowNoHead} hidden xl:table-cell`} />
+                            {expensesTableCustom.showRowNumbers && (
+                              <TableRowNumberHead className={`${tableRowNoHead} ${expensesTableCustom.densityStyles.th} hidden xl:table-cell`} />
+                            )}
                             {expGroupBy !== "none" ? (
                               <>
                                 <th
-                                  className={`${tableStickyHeadCell} px-2 py-2 text-left text-xs font-semibold text-slate-700 sm:text-sm xl:px-6 xl:py-3 xl:text-xl dark:text-slate-300`}
+                                  className={`${tableStickyHeadCell} ${expensesTableCustom.densityStyles.th} text-left font-semibold text-slate-700 dark:text-slate-300`}
                                 >
                                   {expGroupBy === "category"
                                     ? "Category"
@@ -2711,89 +2660,49 @@ export function DebtsAndExpensesPage({
                                       ? "Incurred by"
                                       : "Date"}
                                 </th>
-                                <th className="px-2 py-2 text-left text-xs font-semibold text-slate-700 sm:text-sm xl:px-6 xl:py-3 xl:text-xl dark:text-slate-300">
+                                <th className={`${expensesTableCustom.densityStyles.th} text-left font-semibold text-slate-700 dark:text-slate-300`}>
                                   Amount
                                 </th>
                               </>
                             ) : (
-                              <>
-                                {showExpIncurredByCol && (
+                              expensesTableCustom.visibleColumns.map((col, colIdx) => {
+                                const alignCls =
+                                  col.align === "right"
+                                    ? "text-right"
+                                    : col.align === "center"
+                                      ? "text-center"
+                                      : "text-left";
+                                const isSticky = colIdx === 0 || col.key === "incurredBy";
+                                return (
                                   <SortableTableHead
-                                    columnKey="incurredBy"
-                                    label="Incurred by"
+                                    key={col.key}
+                                    columnKey={col.key}
+                                    label={col.label}
                                     sortColumn={expSortColumn}
                                     sortDirection={expSortDirection}
                                     onSort={toggleExpSort}
-                                    className={`${tableStickyHeadCell} px-2 py-2 text-left text-xs font-semibold text-slate-700 sm:text-sm xl:px-6 xl:py-3 xl:text-xl dark:text-slate-300`}
+                                    sortable={col.sortable !== false}
+                                    className={`${isSticky ? tableStickyHeadCell : ""} ${expensesTableCustom.densityStyles.th} ${alignCls} font-semibold text-slate-700 dark:text-slate-300`}
                                   />
-                                )}
-                                <SortableTableHead
-                                  columnKey="amount"
-                                  label="Amount"
-                                  sortColumn={expSortColumn}
-                                  sortDirection={expSortDirection}
-                                  onSort={toggleExpSort}
-                                  className="px-2 py-2 text-left text-xs font-semibold text-slate-700 sm:text-sm xl:px-6 xl:py-3 xl:text-xl dark:text-slate-300"
-                                />
-                                <SortableTableHead
-                                  columnKey="category"
-                                  label="Category"
-                                  sortColumn={expSortColumn}
-                                  sortDirection={expSortDirection}
-                                  onSort={toggleExpSort}
-                                  className="px-2 py-2 text-left text-xs font-semibold text-slate-700 sm:text-sm xl:px-6 xl:py-3 xl:text-xl dark:text-slate-300"
-                                />
-                                <SortableTableHead
-                                  columnKey="description"
-                                  label="Desc."
-                                  sortColumn={expSortColumn}
-                                  sortDirection={expSortDirection}
-                                  onSort={toggleExpSort}
-                                  className="hidden px-4 py-3 text-left text-lg font-semibold text-slate-700 sm:px-6 sm:py-3 sm:text-xl xl:table-cell dark:text-slate-300"
-                                />
-                                {showExpReceiptRefCol && (
-                                  <SortableTableHead
-                                    columnKey="receiptRef"
-                                    label="Receipt ref"
-                                    sortColumn={expSortColumn}
-                                    sortDirection={expSortDirection}
-                                    onSort={toggleExpSort}
-                                    className="hidden px-4 py-3 text-left text-lg font-semibold text-slate-700 sm:px-6 sm:py-3 sm:text-xl xl:table-cell dark:text-slate-300"
-                                  />
-                                )}
-                                <SortableTableHead
-                                  columnKey="created"
-                                  label="Created"
-                                  sortColumn={expSortColumn}
-                                  sortDirection={expSortDirection}
-                                  onSort={toggleExpSort}
-                                  className="hidden px-4 py-3 text-left text-lg font-semibold text-slate-700 sm:px-6 sm:py-3 sm:text-xl xl:table-cell dark:text-slate-300"
-                                />
-                                <SortableTableHead
-                                  columnKey="actions"
-                                  label="Actions"
-                                  sortColumn={expSortColumn}
-                                  sortDirection={expSortDirection}
-                                  onSort={toggleExpSort}
-                                  sortable={false}
-                                  className="px-2 py-2 text-left text-xs font-semibold text-slate-700 sm:text-sm xl:px-6 xl:py-3 xl:text-xl dark:text-slate-300"
-                                />
-                              </>
+                                );
+                              })
                             )}
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-200 dark:divide-slate-600">
                           {expGroupBy !== "none" ? (
                             filteredGroupedExpenses.map((group, index) => (
-                              <tr key={group.groupKey} className={tableBodyRow}>
-                                <TableRowNumberCell
-                                  className={`${tableRowNoCell} hidden xl:table-cell`}
-                                  page={0}
-                                  pageSize={filteredGroupedExpenses.length}
-                                  indexInPage={index}
-                                />
+                              <tr key={group.groupKey} className={`${tableBodyRow} ${expensesTableCustom.zebraStriping && (index) % 2 === 1 ? tableBodyRowZebra : ""}`}>
+                                {expensesTableCustom.showRowNumbers && (
+                                  <TableRowNumberCell
+                                    className={`${tableRowNoCell} ${expensesTableCustom.densityStyles.td} hidden xl:table-cell`}
+                                    page={0}
+                                    pageSize={filteredGroupedExpenses.length}
+                                    indexInPage={index}
+                                  />
+                                )}
                                 <td
-                                  className={`${tableStickyFirstCell} px-2 py-1.5 text-xs font-bold text-slate-900 sm:text-sm xl:px-6 xl:py-2.5 xl:text-xl dark:text-white`}
+                                  className={`${tableStickyFirstCell} ${expensesTableCustom.densityStyles.td} font-bold text-slate-900 dark:text-white`}
                                 >
                                   <div className="flex items-center gap-2">
                                     <span>{group.groupLabel}</span>
@@ -2802,37 +2711,81 @@ export function DebtsAndExpensesPage({
                                     </span>
                                   </div>
                                 </td>
-                                <td className="px-2 py-1.5 text-left text-xs font-semibold tabular-nums text-slate-700 sm:text-sm xl:px-6 xl:py-2.5 xl:text-xl dark:text-slate-300">
+                                <td className={`${expensesTableCustom.densityStyles.td} text-left font-semibold tabular-nums text-slate-700 dark:text-slate-300`}>
                                   {formatAmount(group.totalAmount)}
                                 </td>
                               </tr>
                             ))
                           ) : (
                             visibleExpenses.map((e: MiscExpenseResponse, index) => (
-                              <tr key={e.id} className={tableBodyRow}>
-                                <TableRowNumberCell className={`${tableRowNoCell} hidden xl:table-cell`} page={expensesPage} pageSize={expensesPageSize} indexInPage={index} />
-                                {showExpIncurredByCol && (
-                                  <td className={`${tableStickyFirstCell} px-2 py-1.5 text-xs font-semibold text-slate-700 sm:text-sm xl:px-6 xl:py-2.5 xl:text-xl dark:text-slate-300`}>{e.incurredBy ?? "—"}</td>
+                              <tr key={e.id} className={`${tableBodyRow} ${expensesTableCustom.zebraStriping && (index) % 2 === 1 ? tableBodyRowZebra : ""}`}>
+                                {expensesTableCustom.showRowNumbers && (
+                                  <TableRowNumberCell className={`${tableRowNoCell} ${expensesTableCustom.densityStyles.td} hidden xl:table-cell`} page={expensesPage} pageSize={expensesPageSize} indexInPage={index} />
                                 )}
-                                <td className="px-2 py-1.5 text-left text-xs font-semibold tabular-nums text-slate-700 sm:text-sm xl:px-6 xl:py-2.5 xl:text-xl dark:text-slate-300">{formatAmount(e.amount)}</td>
-                                <td className="px-2 py-1.5 sm:px-6 sm:py-2.5">
-                                  <span className="inline-flex justify-start rounded-full bg-slate-100 px-2 py-0.5 text-left text-[11px] font-medium text-slate-700 sm:text-xs xl:text-sm dark:bg-slate-700 dark:text-slate-300">{e.category}</span>
-                                </td>
-                                <td className="hidden px-4 py-2 text-lg text-slate-600 sm:px-6 sm:py-2.5 sm:text-xl xl:table-cell dark:text-slate-400">{e.description || "—"}</td>
-                                {showExpReceiptRefCol && (
-                                  <td className="hidden px-4 py-2 text-lg text-slate-600 sm:px-6 sm:py-2.5 sm:text-xl xl:table-cell dark:text-slate-400">{e.receiptRef ?? "—"}</td>
-                                )}
-                                <td className="hidden px-4 py-2 text-lg text-slate-600 sm:px-6 sm:py-2.5 sm:text-xl xl:table-cell dark:text-slate-400">{formatDate(e.createdAt)}</td>
-                                <td className="px-2 py-1.5 text-left sm:px-6 sm:py-2.5">
-                                  <div className="flex justify-start gap-1">
-                                    <button type="button" onClick={() => openExpEditForm(e)} className="rounded p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-700 sm:p-1.5 dark:text-slate-400 dark:hover:bg-slate-600 dark:hover:text-slate-200" title="Edit">
-                                      <Pencil className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
-                                    </button>
-                                    <button type="button" onClick={() => setCancelDialogExpense(e)} className="rounded p-1 text-slate-500 hover:bg-red-50 hover:text-red-600 sm:p-1.5 dark:text-slate-400 dark:hover:bg-red-900/30 dark:hover:text-red-400" title="Delete">
-                                      <XCircle className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
-                                    </button>
-                                  </div>
-                                </td>
+                                {expensesTableCustom.visibleColumns.map((col, colIdx) => {
+                                  const alignCls =
+                                    col.align === "right"
+                                      ? "text-right"
+                                      : col.align === "center"
+                                        ? "text-center"
+                                        : "text-left";
+                                  const tdBase = `${colIdx === 0 || col.key === "incurredBy" ? tableStickyFirstCell : ""} ${expensesTableCustom.densityStyles.td} ${alignCls}`;
+                                  switch (col.key) {
+                                    case "incurredBy":
+                                      return (
+                                        <td key={col.key} className={`${tdBase} font-semibold text-slate-700 dark:text-slate-300`}>
+                                          {e.incurredBy ?? "—"}
+                                        </td>
+                                      );
+                                    case "amount":
+                                      return (
+                                        <td key={col.key} className={`${tdBase} font-semibold tabular-nums text-slate-700 dark:text-slate-300`}>
+                                          {formatAmount(e.amount)}
+                                        </td>
+                                      );
+                                    case "category":
+                                      return (
+                                        <td key={col.key} className={tdBase}>
+                                          <span className="inline-flex justify-start rounded-full bg-slate-100 px-2 py-0.5 text-left text-[11px] font-medium text-slate-700 sm:text-xs xl:text-sm dark:bg-slate-700 dark:text-slate-300">
+                                            {e.category}
+                                          </span>
+                                        </td>
+                                      );
+                                    case "description":
+                                      return (
+                                        <td key={col.key} className={`${tdBase} text-slate-600 dark:text-slate-400`}>
+                                          {e.description || "—"}
+                                        </td>
+                                      );
+                                    case "receiptRef":
+                                      return (
+                                        <td key={col.key} className={`${tdBase} text-slate-600 dark:text-slate-400`}>
+                                          {e.receiptRef ?? "—"}
+                                        </td>
+                                      );
+                                    case "created":
+                                      return (
+                                        <td key={col.key} className={`${tdBase} text-slate-600 dark:text-slate-400`}>
+                                          {formatDate(e.createdAt)}
+                                        </td>
+                                      );
+                                    case "actions":
+                                      return (
+                                        <td key={col.key} className={tdBase}>
+                                          <div className="flex justify-start gap-1">
+                                            <button type="button" onClick={() => openExpEditForm(e)} className="rounded p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-700 sm:p-1.5 dark:text-slate-400 dark:hover:bg-slate-600 dark:hover:text-slate-200" title="Edit">
+                                              <Pencil className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+                                            </button>
+                                            <button type="button" onClick={() => setCancelDialogExpense(e)} className="rounded p-1 text-slate-500 hover:bg-red-50 hover:text-red-600 sm:p-1.5 dark:text-slate-400 dark:hover:bg-red-900/30 dark:hover:text-red-400" title="Delete">
+                                              <XCircle className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+                                            </button>
+                                          </div>
+                                        </td>
+                                      );
+                                    default:
+                                      return null;
+                                  }
+                                })}
                               </tr>
                             ))
                           )}

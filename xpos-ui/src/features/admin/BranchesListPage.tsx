@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo } from "react";
 import { usePageSizeState } from "@/hooks/usePageSizeState";
+import { useTableCustomization } from "@/contexts/TableCustomizationContext";
 import { Link } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useAppSelector } from "@/hooks/useAppSelector";
@@ -30,6 +31,7 @@ import {
   TableSkeleton,
   FormLabel,
   tableBodyRow,
+  tableBodyRowZebra,
   tableStickyHeadCell,
   tableHeadCell,
   tableBodyCell,
@@ -63,6 +65,7 @@ const BRANCH_SORT = {
 };
 
 export function BranchesListPage({ initialOrgId }: BranchesListPageProps = {}) {
+  const tableCustom = useTableCustomization("branches");
   const token = useAppSelector(selectToken);
   const queryClient = useQueryClient();
   const toast = useToast();
@@ -434,57 +437,39 @@ export function BranchesListPage({ initialOrgId }: BranchesListPageProps = {}) {
               <table className="w-full divide-y divide-slate-200 dark:divide-slate-700" style={{ minWidth: "550px" }}>
                 <thead className="bg-slate-50 dark:bg-slate-700">
                   <tr>
-                    <TableRowNumberHead />
-                    <SortableTableHead
-                      columnKey="name"
-                      label="Name"
-                      sortColumn={sortColumn}
-                      sortDirection={sortDirection}
-                      onSort={toggleSort}
-                      className={`${tableStickyHeadCell} ${tableHeadCell}`}
-                    />
-                    <SortableTableHead
-                      columnKey="timezone"
-                      label="TZ"
-                      sortColumn={sortColumn}
-                      sortDirection={sortDirection}
-                      onSort={toggleSort}
-                      className={tableHeadCell}
-                    />
-                    <SortableTableHead
-                      columnKey="currency"
-                      label="Cur"
-                      sortColumn={sortColumn}
-                      sortDirection={sortDirection}
-                      onSort={toggleSort}
-                      className={tableHeadCell}
-                    />
-                    <SortableTableHead
-                      columnKey="status"
-                      label="Status"
-                      sortColumn={sortColumn}
-                      sortDirection={sortDirection}
-                      onSort={toggleSort}
-                      className={tableHeadCell}
-                    />
-                    <SortableTableHead
-                      columnKey="actions"
-                      label="Actions"
-                      sortColumn={sortColumn}
-                      sortDirection={sortDirection}
-                      onSort={toggleSort}
-                      sortable={false}
-                      className={tableHeadCell}
-                    />
+                    {tableCustom.showRowNumbers && (
+                      <TableRowNumberHead className={tableCustom.densityStyles.th} />
+                    )}
+                    {tableCustom.visibleColumns.map((col, colIdx) => {
+                      const alignCls =
+                        col.align === "right"
+                          ? "text-right"
+                          : col.align === "center"
+                            ? "text-center"
+                            : "text-left";
+                      const isSticky = colIdx === 0 || col.key === "name";
+                      return (
+                        <SortableTableHead
+                          key={col.key}
+                          columnKey={col.key}
+                          label={col.label}
+                          sortColumn={sortColumn}
+                          sortDirection={sortDirection}
+                          onSort={toggleSort}
+                          sortable={col.sortable !== false}
+                          className={`${isSticky ? tableStickyHeadCell : ""} ${tableHeadCell} ${tableCustom.densityStyles.th} ${alignCls}`}
+                        />
+                      );
+                    })}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200 dark:divide-slate-700">
                   {isInitialLoad ? (
-                    <TableSkeleton columns={6} />
+                    <TableSkeleton columns={(tableCustom.showRowNumbers ? 1 : 0) + tableCustom.visibleColumns.length} />
                   ) : filteredBranches.length === 0 ? (
                     <tr>
                       <td
-                        colSpan={6}
+                        colSpan={(tableCustom.showRowNumbers ? 1 : 0) + tableCustom.visibleColumns.length}
                         className={tableEmptyCell}
                       >
                         {branches.length === 0 ? `No branches yet for ${selectedOrg?.name}. Add one to get started.` : "No results match your search."}
@@ -494,51 +479,82 @@ export function BranchesListPage({ initialOrgId }: BranchesListPageProps = {}) {
                     filteredBranches.map((branch: Branch, index) => (
                       <tr
                         key={branch.id}
-                        className={tableBodyRow}
+                        className={`${tableBodyRow} ${tableCustom.zebraStriping && (index) % 2 === 1 ? tableBodyRowZebra : ""}`}
                       >
-                    <TableRowNumberCell page={page} pageSize={size} indexInPage={index} />
-                        <td className={tableStickyFirstBody}>
-                          {branch.name}
-                        </td>
-                        <td className={tableBodyCell}>
-                          {branch.timezone}
-                        </td>
-                        <td className={tableBodyCell}>
-                          {branch.currency}
-                        </td>
-                        <td className={tableBodyCell}>
-                          <Badge status={branch.status}>{branch.status}</Badge>
-                        </td>
-                        <td className={tableBodyCell}>
-                          <div className="flex justify-start gap-2">
-                            <IconButton
-                              onClick={() => openEdit(branch)}
-                              title={`Edit ${branch.name}`}
-                              aria-label={`Edit ${branch.name}`}
-                            >
-                              <Pencil className="h-4 w-4" />
-                            </IconButton>
-                            {branch.status === "ACTIVE" && (
-                              <IconButton
-                                onClick={() => setConfirmDeactivate(branch)}
-                                title={`Deactivate ${branch.name}`}
-                                aria-label={`Deactivate ${branch.name}`}
-                              >
-                                <Ban className="h-4 w-4" />
-                              </IconButton>
-                            )}
-                            {(branch.status === "ACTIVE" || branch.status === "INACTIVE") && (
-                              <IconButton
-                                variant="danger"
-                                onClick={() => setConfirmDelete(branch)}
-                                title={`Delete ${branch.name}`}
-                                aria-label={`Delete ${branch.name}`}
-                              >
-                                <Trash2 className="h-4 w-4" />
-                              </IconButton>
-                            )}
-                          </div>
-                        </td>
+                        {tableCustom.showRowNumbers && (
+                          <TableRowNumberCell page={page} pageSize={size} indexInPage={index} className={tableCustom.densityStyles.td} />
+                        )}
+                        {tableCustom.visibleColumns.map((col, colIdx) => {
+                          const alignCls =
+                            col.align === "right"
+                              ? "text-right"
+                              : col.align === "center"
+                                ? "text-center"
+                                : "text-left";
+                          const isSticky = colIdx === 0 || col.key === "name";
+                          const cellCls = `${isSticky ? tableStickyFirstBody : tableBodyCell} ${tableCustom.densityStyles.td} ${alignCls}`;
+                          switch (col.key) {
+                            case "name":
+                              return (
+                                <td key={col.key} className={cellCls}>
+                                  {branch.name}
+                                </td>
+                              );
+                            case "timezone":
+                              return (
+                                <td key={col.key} className={cellCls}>
+                                  {branch.timezone}
+                                </td>
+                              );
+                            case "currency":
+                              return (
+                                <td key={col.key} className={cellCls}>
+                                  {branch.currency}
+                                </td>
+                              );
+                            case "status":
+                              return (
+                                <td key={col.key} className={cellCls}>
+                                  <Badge status={branch.status}>{branch.status}</Badge>
+                                </td>
+                              );
+                            case "actions":
+                              return (
+                                <td key={col.key} className={cellCls}>
+                                  <div className="flex justify-start gap-2">
+                                    <IconButton
+                                      onClick={() => openEdit(branch)}
+                                      title={`Edit ${branch.name}`}
+                                      aria-label={`Edit ${branch.name}`}
+                                    >
+                                      <Pencil className="h-4 w-4" />
+                                    </IconButton>
+                                    {branch.status === "ACTIVE" && (
+                                      <IconButton
+                                        onClick={() => setConfirmDeactivate(branch)}
+                                        title={`Deactivate ${branch.name}`}
+                                        aria-label={`Deactivate ${branch.name}`}
+                                      >
+                                        <Ban className="h-4 w-4" />
+                                      </IconButton>
+                                    )}
+                                    {(branch.status === "ACTIVE" || branch.status === "INACTIVE") && (
+                                      <IconButton
+                                        variant="danger"
+                                        onClick={() => setConfirmDelete(branch)}
+                                        title={`Delete ${branch.name}`}
+                                        aria-label={`Delete ${branch.name}`}
+                                      >
+                                        <Trash2 className="h-4 w-4" />
+                                      </IconButton>
+                                    )}
+                                  </div>
+                                </td>
+                              );
+                            default:
+                              return null;
+                          }
+                        })}
                       </tr>
                     ))
                   )}

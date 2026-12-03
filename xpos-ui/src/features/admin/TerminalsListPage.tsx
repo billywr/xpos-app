@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo } from "react";
 import { usePageSizeState } from "@/hooks/usePageSizeState";
+import { useTableCustomization } from "@/contexts/TableCustomizationContext";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useAppSelector } from "@/hooks/useAppSelector";
 import { selectToken } from "@/store/selectors/authSelectors";
@@ -34,6 +35,8 @@ import {
   TableSkeleton,
   FormLabel,
   tableBodyRow,
+  tableBodyRowZebra,
+  tableStickyHeadCell,
   tableHeadCell,
   tableBodyCell,
   tableStickyFirstBody,
@@ -62,6 +65,7 @@ const TERMINAL_SORT = {
 };
 
 export function TerminalsListPage({ initialOrgId }: TerminalsListPageProps = {}) {
+  const tableCustom = useTableCustomization("terminals");
   const token = useAppSelector(selectToken);
   const queryClient = useQueryClient();
   const toast = useToast();
@@ -459,41 +463,39 @@ export function TerminalsListPage({ initialOrgId }: TerminalsListPageProps = {})
               <table className="min-w-full divide-y divide-slate-200 dark:divide-slate-700">
                 <thead className="bg-slate-50 dark:bg-slate-700">
                   <tr>
-                    <TableRowNumberHead />
-                    <SortableTableHead
-                      columnKey="code"
-                      label="Code"
-                      sortColumn={sortColumn}
-                      sortDirection={sortDirection}
-                      onSort={toggleSort}
-                      className={tableHeadCell}
-                    />
-                    <SortableTableHead
-                      columnKey="status"
-                      label="Status"
-                      sortColumn={sortColumn}
-                      sortDirection={sortDirection}
-                      onSort={toggleSort}
-                      className={tableHeadCell}
-                    />
-                    <SortableTableHead
-                      columnKey="actions"
-                      label="Actions"
-                      sortColumn={sortColumn}
-                      sortDirection={sortDirection}
-                      onSort={toggleSort}
-                      sortable={false}
-                      className={tableHeadCell}
-                    />
+                    {tableCustom.showRowNumbers && (
+                      <TableRowNumberHead className={tableCustom.densityStyles.th} />
+                    )}
+                    {tableCustom.visibleColumns.map((col, colIdx) => {
+                      const alignCls =
+                        col.align === "right"
+                          ? "text-right"
+                          : col.align === "center"
+                            ? "text-center"
+                            : "text-left";
+                      const isSticky = colIdx === 0 || col.key === "code";
+                      return (
+                        <SortableTableHead
+                          key={col.key}
+                          columnKey={col.key}
+                          label={col.label}
+                          sortColumn={sortColumn}
+                          sortDirection={sortDirection}
+                          onSort={toggleSort}
+                          sortable={col.sortable !== false}
+                          className={`${isSticky ? tableStickyHeadCell : ""} ${tableHeadCell} ${tableCustom.densityStyles.th} ${alignCls}`}
+                        />
+                      );
+                    })}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200 dark:divide-slate-700">
                   {isInitialLoad ? (
-                    <TableSkeleton columns={6} />
+                    <TableSkeleton columns={(tableCustom.showRowNumbers ? 1 : 0) + tableCustom.visibleColumns.length} />
                   ) : filteredTerminals.length === 0 ? (
                     <tr>
                       <td
-                        colSpan={4}
+                        colSpan={(tableCustom.showRowNumbers ? 1 : 0) + tableCustom.visibleColumns.length}
                         className={tableEmptyCell}
                       >
                         {terminals.length === 0 ? `No terminals yet for ${selectedBranch?.name}. Add one to get started.` : "No results match your search."}
@@ -503,41 +505,66 @@ export function TerminalsListPage({ initialOrgId }: TerminalsListPageProps = {})
                     filteredTerminals.map((terminal: Terminal, index) => (
                       <tr
                         key={terminal.id}
-                        className={tableBodyRow}
+                        className={`${tableBodyRow} ${tableCustom.zebraStriping && (index) % 2 === 1 ? tableBodyRowZebra : ""}`}
                       >
-                    <TableRowNumberCell page={page} pageSize={size} indexInPage={index} />
-                        <td className={tableStickyFirstBody}>
-                          {terminal.terminalCode}
-                        </td>
-                        <td className={tableBodyCell}>
-                          <Badge status={terminal.status}>{terminal.status}</Badge>
-                        </td>
-                        <td className={tableBodyCell}>
-                          <div className="flex justify-start gap-2">
-                            <IconButton
-                              onClick={() => openEdit(terminal)}
-                              title={`Edit ${terminal.terminalCode}`}
-                              aria-label={`Edit ${terminal.terminalCode}`}
-                            >
-                              <Pencil className="h-4 w-4" />
-                            </IconButton>
-                            <IconButton
-                              onClick={() => openBind(terminal)}
-                              title={`Bind device to ${terminal.terminalCode}`}
-                              aria-label={`Bind device to ${terminal.terminalCode}`}
-                            >
-                              <Smartphone className="h-4 w-4" />
-                            </IconButton>
-                            <IconButton
-                              variant="danger"
-                              onClick={() => setConfirmDelete(terminal)}
-                              title={`Delete ${terminal.terminalCode}`}
-                              aria-label={`Delete ${terminal.terminalCode}`}
-                            >
-                              <Trash2 className="h-4 w-4" />
-                            </IconButton>
-                          </div>
-                        </td>
+                        {tableCustom.showRowNumbers && (
+                          <TableRowNumberCell page={page} pageSize={size} indexInPage={index} className={tableCustom.densityStyles.td} />
+                        )}
+                        {tableCustom.visibleColumns.map((col, colIdx) => {
+                          const alignCls =
+                            col.align === "right"
+                              ? "text-right"
+                              : col.align === "center"
+                                ? "text-center"
+                                : "text-left";
+                          const isSticky = colIdx === 0 || col.key === "code";
+                          const cellCls = `${isSticky ? tableStickyFirstBody : tableBodyCell} ${tableCustom.densityStyles.td} ${alignCls}`;
+                          switch (col.key) {
+                            case "code":
+                              return (
+                                <td key={col.key} className={cellCls}>
+                                  {terminal.terminalCode}
+                                </td>
+                              );
+                            case "status":
+                              return (
+                                <td key={col.key} className={cellCls}>
+                                  <Badge status={terminal.status}>{terminal.status}</Badge>
+                                </td>
+                              );
+                            case "actions":
+                              return (
+                                <td key={col.key} className={cellCls}>
+                                  <div className="flex justify-start gap-2">
+                                    <IconButton
+                                      onClick={() => openEdit(terminal)}
+                                      title={`Edit ${terminal.terminalCode}`}
+                                      aria-label={`Edit ${terminal.terminalCode}`}
+                                    >
+                                      <Pencil className="h-4 w-4" />
+                                    </IconButton>
+                                    <IconButton
+                                      onClick={() => openBind(terminal)}
+                                      title={`Bind device to ${terminal.terminalCode}`}
+                                      aria-label={`Bind device to ${terminal.terminalCode}`}
+                                    >
+                                      <Smartphone className="h-4 w-4" />
+                                    </IconButton>
+                                    <IconButton
+                                      variant="danger"
+                                      onClick={() => setConfirmDelete(terminal)}
+                                      title={`Delete ${terminal.terminalCode}`}
+                                      aria-label={`Delete ${terminal.terminalCode}`}
+                                    >
+                                      <Trash2 className="h-4 w-4" />
+                                    </IconButton>
+                                  </div>
+                                </td>
+                              );
+                            default:
+                              return null;
+                          }
+                        })}
                       </tr>
                     ))
                   )}

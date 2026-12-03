@@ -34,6 +34,7 @@ import {
   TableSearchInput,
   DateInput,
   tableBodyRow,
+  tableBodyRowZebra,
   tableStickyFirstCell,
   tableStickyHeadCell,
 } from "@/components/ui";
@@ -45,6 +46,10 @@ import { downloadDebtsPdf } from "@/utils/debtsPdf";
 import { recordedAtToCreatedAt, todayInputValue } from "@/utils/recordedAt";
 import { useToast } from "@/contexts/ToastContext";
 import { useFormCustomization } from "@/contexts/FormCustomizationContext";
+import { useTableCustomization } from "@/contexts/TableCustomizationContext";
+
+const ALIGN_CLASS = { left: "text-left", center: "text-center", right: "text-right" } as const;
+const ALIGN_JUSTIFY = { left: "justify-start", center: "justify-center", right: "justify-end" } as const;
 import {
   HandCoins,
   Plus,
@@ -411,6 +416,18 @@ export function DebtsPage() {
     [filteredDebts]
   );
 
+  const tableCustom = useTableCustomization("customer-debts");
+  const debtColumns = useMemo(
+    () =>
+      tableCustom.visibleColumns.filter(
+        (c) =>
+          (c.key !== "customerPhone" || showPhoneCol) &&
+          (c.key !== "dueDate" || showDueCol) &&
+          (c.key !== "notes" || showNotesCol)
+      ),
+    [tableCustom.visibleColumns, showPhoneCol, showDueCol, showNotesCol]
+  );
+
   const openEditForm = (d: CustomerDebtResponse) => {
     setEditingDebt(d);
     setEditCustomerName(d.customerName);
@@ -726,157 +743,154 @@ export function DebtsPage() {
                 <table className="w-full divide-y divide-slate-200 dark:divide-slate-600" style={{ minWidth: "1100px" }}>
                   <thead className="bg-slate-50 dark:bg-slate-700">
                     <tr>
-                      <TableRowNumberHead />
-                      <SortableTableHead
-                        columnKey="customerName"
-                        label="Customer"
-                        sortColumn={sortColumn}
-                        sortDirection={sortDirection}
-                        onSort={toggleSort}
-                        className={`${tableStickyHeadCell} px-4 py-3 text-left text-base font-semibold text-slate-700 sm:px-6 sm:py-3 sm:text-2xl dark:text-slate-300`}
-                      />
-                      {showPhoneCol && (
+                      {tableCustom.showRowNumbers && (
+                        <TableRowNumberHead className={tableCustom.densityStyles.th} />
+                      )}
+                      {debtColumns.map((col) => (
                         <SortableTableHead
-                          columnKey="customerPhone"
-                          label="Phone"
+                          key={col.key}
+                          columnKey={col.key}
+                          label={col.label}
+                          align={col.align}
                           sortColumn={sortColumn}
                           sortDirection={sortDirection}
                           onSort={toggleSort}
-                          className="px-4 py-3 text-left text-base font-semibold text-slate-700 sm:px-6 sm:py-3 sm:text-2xl dark:text-slate-300"
+                          sortable={col.sortable}
+                          className={`${col.key === "customerName" ? tableStickyHeadCell : ""} ${tableCustom.densityStyles.th}`}
                         />
-                      )}
-                      <SortableTableHead columnKey="amount" label="Original" sortColumn={sortColumn} sortDirection={sortDirection} onSort={toggleSort} className="px-4 py-3 text-left text-base font-semibold text-slate-700 sm:px-6 sm:py-3 sm:text-2xl dark:text-slate-300" />
-                      <SortableTableHead columnKey="amountSettled" label="Repaid" sortColumn={sortColumn} sortDirection={sortDirection} onSort={toggleSort} className="px-4 py-3 text-left text-base font-semibold text-slate-700 sm:px-6 sm:py-3 sm:text-2xl dark:text-slate-300" />
-                      <SortableTableHead columnKey="outstanding" label="Balance" sortColumn={sortColumn} sortDirection={sortDirection} onSort={toggleSort} className="px-4 py-3 text-left text-base font-semibold text-slate-700 sm:px-6 sm:py-3 sm:text-2xl dark:text-slate-300" />
-                      <SortableTableHead columnKey="status" label="Status" sortColumn={sortColumn} sortDirection={sortDirection} onSort={toggleSort} className="px-4 py-3 text-left text-base font-semibold text-slate-700 sm:px-6 sm:py-3 sm:text-2xl dark:text-slate-300" />
-                      {showDueCol && (
-                        <SortableTableHead
-                          columnKey="dueDate"
-                          label="Due"
-                          sortColumn={sortColumn}
-                          sortDirection={sortDirection}
-                          onSort={toggleSort}
-                          className="px-4 py-3 text-left text-base font-semibold text-slate-700 sm:px-6 sm:py-3 sm:text-2xl dark:text-slate-300"
-                        />
-                      )}
-                      <SortableTableHead
-                        columnKey="createdAt"
-                        label="Created"
-                        sortColumn={sortColumn}
-                        sortDirection={sortDirection}
-                        onSort={toggleSort}
-                        className="px-4 py-3 text-left text-base font-semibold text-slate-700 sm:px-6 sm:py-3 sm:text-2xl dark:text-slate-300"
-                      />
-                      {showNotesCol && (
-                        <SortableTableHead
-                          columnKey="notes"
-                          label="Notes"
-                          sortColumn={sortColumn}
-                          sortDirection={sortDirection}
-                          onSort={toggleSort}
-                          className="px-4 py-3 text-left text-base font-semibold text-slate-700 sm:px-6 sm:py-3 sm:text-2xl dark:text-slate-300"
-                        />
-                      )}
-                      <SortableTableHead
-                        columnKey="actions"
-                        label="Actions"
-                        sortColumn={sortColumn}
-                        sortDirection={sortDirection}
-                        onSort={toggleSort}
-                        sortable={false}
-                        className="px-4 py-3 text-left text-base font-semibold text-slate-700 sm:px-6 sm:py-3 sm:text-2xl dark:text-slate-300"
-                      />
+                      ))}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-200 dark:divide-slate-600">
                     {filteredDebts.map((d: CustomerDebtResponse, index) => (
-                      <tr key={d.id} className={tableBodyRow}>
-                    <TableRowNumberCell page={data?.number ?? page} pageSize={size} indexInPage={index} />
-                        <td className={`${tableStickyFirstCell} px-4 py-2 text-base font-semibold text-slate-700 sm:px-6 sm:py-2.5 sm:text-2xl dark:text-slate-300`}>
-                          {d.customerName}
-                        </td>
-                        {showPhoneCol && (
-                          <td className="px-4 py-2 text-base text-slate-600 sm:px-6 sm:py-2.5 sm:text-2xl dark:text-slate-400">
-                            {d.customerPhone ?? "—"}
-                          </td>
+                      <tr
+                        key={d.id}
+                        className={`${tableBodyRow} ${tableCustom.zebraStriping && index % 2 === 1 ? tableBodyRowZebra : ""}`}
+                      >
+                        {tableCustom.showRowNumbers && (
+                          <TableRowNumberCell
+                            page={data?.number ?? page}
+                            pageSize={size}
+                            indexInPage={index}
+                            className={tableCustom.densityStyles.td}
+                          />
                         )}
-                        <td className="px-4 py-2 text-left text-base tabular-nums text-slate-600 sm:px-6 sm:py-2.5 sm:text-2xl dark:text-slate-400">
-                          {formatAmount(d.amount)}
-                        </td>
-                        <td className="px-4 py-2 text-left text-base tabular-nums text-emerald-600 sm:px-6 sm:py-2.5 sm:text-2xl dark:text-emerald-400">
-                          {formatAmount(d.amountSettled ?? 0)}
-                        </td>
-                        <td className="px-4 py-2 text-left text-base tabular-nums font-semibold text-amber-600 sm:px-6 sm:py-2.5 sm:text-2xl dark:text-amber-400">
-                          {formatAmount(d.outstanding)}
-                        </td>
-                        <td className="px-4 py-2 sm:px-6 sm:py-2.5">
-                          <span
-                            className={`inline-flex justify-start rounded-full px-2.5 py-0.5 text-left text-xs font-medium ${
-                              d.status === "OPEN" || d.status === "PARTIAL"
-                                ? "bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-400"
-                                : d.status === "CLOSED"
-                                  ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-400"
-                                  : "bg-slate-100 text-slate-700 dark:bg-slate-700 dark:text-slate-300"
-                            }`}
-                          >
-                            {d.status === "CLOSED" ? "Closed" : d.status}
-                          </span>
-                        </td>
-                        {showDueCol && (
-                          <td className="px-4 py-2 text-base text-slate-600 sm:px-6 sm:py-2.5 sm:text-2xl dark:text-slate-400">
-                            {formatDate(d.dueDate)}
-                          </td>
-                        )}
-                        <td className="px-4 py-2 text-base text-slate-600 sm:px-6 sm:py-2.5 sm:text-2xl dark:text-slate-400">
-                          {formatDate(d.createdAt)}
-                        </td>
-                        {showNotesCol && (
-                          <td className="max-w-[14rem] px-4 py-2 align-top text-base text-slate-600 sm:px-6 sm:py-2.5 sm:text-2xl dark:text-slate-400">
-                            {d.notes?.trim() ? (
-                              <div className="max-h-24 overflow-y-auto whitespace-pre-wrap break-words">
-                                {d.notes}
-                              </div>
-                            ) : (
-                              "—"
-                            )}
-                          </td>
-                        )}
-                        <td className="px-4 py-2 text-left sm:px-6 sm:py-2.5">
-                          {canRecordPayment(d) ? (
-                            <div className="flex flex-wrap justify-start gap-2">
-                              <button
-                                type="button"
-                                onClick={() => openSettleForm(d)}
-                                className="rounded p-1.5 text-emerald-600 hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-900/30"
-                                title="Record payment"
-                              >
-                                <Banknote className="h-4 w-4" />
-                              </button>
-                              {canEdit(d) && (
-                                <button
-                                  type="button"
-                                  onClick={() => openEditForm(d)}
-                                  className="rounded p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-700 dark:text-slate-400 dark:hover:bg-slate-600 dark:hover:text-slate-200"
-                                  title="Edit customer debt"
-                                >
-                                  <Pencil className="h-4 w-4" />
-                                </button>
-                              )}
-                              {canClear(d) && (
-                                <button
-                                  type="button"
-                                  onClick={() => setClearDialogDebt(d)}
-                                  className="rounded p-1.5 text-slate-500 hover:bg-red-50 hover:text-red-600 dark:text-slate-400 dark:hover:bg-red-900/30 dark:hover:text-red-400"
-                                  title="Clear debt"
-                                >
-                                  <XCircle className="h-4 w-4" />
-                                </button>
-                              )}
-                            </div>
-                          ) : (
-                            "—"
-                          )}
-                        </td>
+                        {debtColumns.map((col) => {
+                          const td = `${tableCustom.densityStyles.td} ${ALIGN_CLASS[col.align]}`;
+                          switch (col.key) {
+                            case "customerName":
+                              return (
+                                <td key={col.key} className={`${tableStickyFirstCell} ${td} font-semibold text-slate-700 dark:text-slate-300`}>
+                                  {d.customerName}
+                                </td>
+                              );
+                            case "customerPhone":
+                              return (
+                                <td key={col.key} className={td}>
+                                  {d.customerPhone ?? "—"}
+                                </td>
+                              );
+                            case "amount":
+                              return (
+                                <td key={col.key} className={`${td} tabular-nums`}>
+                                  {formatAmount(d.amount)}
+                                </td>
+                              );
+                            case "amountSettled":
+                              return (
+                                <td key={col.key} className={`${td} tabular-nums text-emerald-600 dark:text-emerald-400`}>
+                                  {formatAmount(d.amountSettled ?? 0)}
+                                </td>
+                              );
+                            case "outstanding":
+                              return (
+                                <td key={col.key} className={`${td} tabular-nums font-semibold text-amber-600 dark:text-amber-400`}>
+                                  {formatAmount(d.outstanding)}
+                                </td>
+                              );
+                            case "status":
+                              return (
+                                <td key={col.key} className={td}>
+                                  <span
+                                    className={`inline-flex justify-start rounded-full px-2.5 py-0.5 text-left text-xs font-medium ${
+                                      d.status === "OPEN" || d.status === "PARTIAL"
+                                        ? "bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-400"
+                                        : d.status === "CLOSED"
+                                          ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-400"
+                                          : "bg-slate-100 text-slate-700 dark:bg-slate-700 dark:text-slate-300"
+                                    }`}
+                                  >
+                                    {d.status === "CLOSED" ? "Closed" : d.status}
+                                  </span>
+                                </td>
+                              );
+                            case "dueDate":
+                              return (
+                                <td key={col.key} className={td}>
+                                  {formatDate(d.dueDate)}
+                                </td>
+                              );
+                            case "createdAt":
+                              return (
+                                <td key={col.key} className={td}>
+                                  {formatDate(d.createdAt)}
+                                </td>
+                              );
+                            case "notes":
+                              return (
+                                <td key={col.key} className={`max-w-[14rem] align-top ${td}`}>
+                                  {d.notes?.trim() ? (
+                                    <div className="max-h-24 overflow-y-auto whitespace-pre-wrap break-words">
+                                      {d.notes}
+                                    </div>
+                                  ) : (
+                                    "—"
+                                  )}
+                                </td>
+                              );
+                            case "actions":
+                              return (
+                                <td key={col.key} className={td}>
+                                  {canRecordPayment(d) ? (
+                                    <div className={`flex flex-wrap gap-2 ${ALIGN_JUSTIFY[col.align]}`}>
+                                      <button
+                                        type="button"
+                                        onClick={() => openSettleForm(d)}
+                                        className="rounded p-1.5 text-emerald-600 hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-900/30"
+                                        title="Record payment"
+                                      >
+                                        <Banknote className="h-4 w-4" />
+                                      </button>
+                                      {canEdit(d) && (
+                                        <button
+                                          type="button"
+                                          onClick={() => openEditForm(d)}
+                                          className="rounded p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-700 dark:text-slate-400 dark:hover:bg-slate-600 dark:hover:text-slate-200"
+                                          title="Edit customer debt"
+                                        >
+                                          <Pencil className="h-4 w-4" />
+                                        </button>
+                                      )}
+                                      {canClear(d) && (
+                                        <button
+                                          type="button"
+                                          onClick={() => setClearDialogDebt(d)}
+                                          className="rounded p-1.5 text-slate-500 hover:bg-red-50 hover:text-red-600 dark:text-slate-400 dark:hover:bg-red-900/30 dark:hover:text-red-400"
+                                          title="Clear debt"
+                                        >
+                                          <XCircle className="h-4 w-4" />
+                                        </button>
+                                      )}
+                                    </div>
+                                  ) : (
+                                    "—"
+                                  )}
+                                </td>
+                              );
+                            default:
+                              return <td key={col.key} className={td}>—</td>;
+                          }
+                        })}
                       </tr>
                     ))}
                   </tbody>

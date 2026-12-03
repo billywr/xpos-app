@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { MemoryRouter } from "react-router-dom";
 import { render, screen, fireEvent } from "@testing-library/react";
 import {
   FormCustomizationContext,
@@ -10,6 +11,8 @@ describe("FormCustomizationSettingsSection", () => {
   let mockContext: FormCustomizationContextValue;
 
   beforeEach(() => {
+    sessionStorage.clear();
+    localStorage.clear();
     mockContext = {
       getFormConfig: vi.fn((_formId: string) => [
         {
@@ -61,9 +64,11 @@ describe("FormCustomizationSettingsSection", () => {
 
   function renderSection() {
     return render(
-      <FormCustomizationContext.Provider value={mockContext}>
-        <FormCustomizationSettingsSection />
-      </FormCustomizationContext.Provider>
+      <MemoryRouter>
+        <FormCustomizationContext.Provider value={mockContext}>
+          <FormCustomizationSettingsSection />
+        </FormCustomizationContext.Provider>
+      </MemoryRouter>
     );
   }
 

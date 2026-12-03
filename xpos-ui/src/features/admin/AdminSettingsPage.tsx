@@ -1,4 +1,6 @@
 import { useState, useEffect, useRef, useMemo } from "react";
+import { FORM_LIST } from "@/config/formCustomizationRegistry";
+import { TABLE_LIST } from "@/config/tableCustomizationRegistry";
 import { useQuery } from "@tanstack/react-query";
 import { useNavVisibilityContext } from "@/contexts/NavVisibilityContext";
 import { useAppSelector } from "@/hooks/useAppSelector";
@@ -288,12 +290,30 @@ function NavItemRow({
 }) {
   const [localValue, setLocalValue] = useState(customLabel || "");
   const isEditingRef = useRef(false);
+  const latestValueRef = useRef(localValue);
+  latestValueRef.current = localValue;
+  const latestSavedRef = useRef(customLabel);
+  latestSavedRef.current = customLabel;
+  const onLabelChangeRef = useRef(onLabelChange);
+  onLabelChangeRef.current = onLabelChange;
 
   useEffect(() => {
-    if (!isEditingRef.current && customLabel !== localValue) {
+    if (!isEditingRef.current) {
       setLocalValue(customLabel || "");
     }
   }, [customLabel]);
+
+  // Flush pending edit if the row unmounts while focused (e.g. during settings search)
+  useEffect(() => {
+    return () => {
+      if (isEditingRef.current) {
+        const trimmed = latestValueRef.current.trim();
+        if (trimmed !== latestSavedRef.current.trim()) {
+          onLabelChangeRef.current(path, trimmed);
+        }
+      }
+    };
+  }, [path]);
 
   const handleBlur = () => {
     isEditingRef.current = false;
@@ -324,6 +344,11 @@ function NavItemRow({
             isEditingRef.current = true;
           }}
           onBlur={handleBlur}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              (e.target as HTMLInputElement).blur();
+            }
+          }}
           placeholder={defaultLabel}
           className="w-full min-w-0 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-700 placeholder-slate-400 focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200 dark:placeholder-slate-500"
           aria-label={`Label for ${displayLabel}`}
@@ -768,7 +793,7 @@ export function AdminSettingsPage() {
         Standard stock count
       </h2>
       <p className="mb-4 text-sm text-slate-500 dark:text-slate-400">
-        Show or hide toolbar buttons on the operator Standard Stock Taking page.
+        Show or hide toolbar buttons on the operator standard stock taking page.
       </p>
       <div className="min-w-0 max-w-xl rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-800">
         <div className="space-y-4">
@@ -1279,7 +1304,7 @@ export function AdminSettingsPage() {
   const renderPosItemImageBgSettings = () => {
     const isDummyBgEnabled = isPosDummyImageBgForUploaded(adminLabels);
     const isBadgeEnabled = isPosDummyImageBgShowBadge(adminLabels);
-    const activeBrand = (orgName || "Stone Pub").trim();
+    const activeBrand = (orgName || "Your business").trim();
 
     return (
       <section>
@@ -1421,8 +1446,7 @@ export function AdminSettingsPage() {
     );
   };
 
-  const sections: SettingsSection[] = useMemo(
-    () => [
+  const sections: SettingsSection[] = [
       {
         id: "top-nav",
         tabId: "top-bar",
@@ -1517,7 +1541,7 @@ export function AdminSettingsPage() {
         tabLabel: "POS & features",
         title: "Standard stock count",
         description:
-          "Show or hide toolbar buttons on the operator Standard Stock Taking page.",
+          "Show or hide toolbar buttons on the operator standard stock taking page.",
         keywords: [
           "stock count",
           "standard stock taking",
@@ -1609,6 +1633,7 @@ export function AdminSettingsPage() {
           "staff",
           "table",
           "utility",
+          ...FORM_LIST.flatMap((f) => [f.title.toLowerCase(), f.sheetTitle.toLowerCase()]),
         ],
         render: renderForms,
       },
@@ -1647,6 +1672,7 @@ export function AdminSettingsPage() {
           "debts",
           "expenses",
           "staff",
+          ...TABLE_LIST.map((t) => t.title.toLowerCase()),
         ],
         render: renderTables,
       },
@@ -1812,20 +1838,7 @@ export function AdminSettingsPage() {
         ],
         render: renderPosItemImageBgSettings,
       },
-    ],
-    [
-      visibilityState,
-      opVisibilityState,
-      headerVisibilityState,
-      adminLabels,
-      operatorLabels,
-      headerLabels,
-      getHeaderLogo,
-      isSaving,
-      darkTheme,
-      orgName,
-    ]
-  );
+    ];
 
   const normalizedQuery = searchQuery.trim().toLowerCase();
   const isSearching = normalizedQuery.length > 0;
