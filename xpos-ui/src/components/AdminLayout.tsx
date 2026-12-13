@@ -105,12 +105,15 @@ export function AdminLayout() {
       );
     }
     return (
-    <nav className="flex-1 space-y-1 overflow-y-auto p-2" aria-label="Admin">
+    <nav
+      className="flex-1 divide-y-2 divide-slate-200 overflow-y-auto p-2 dark:divide-white/15"
+      aria-label="Admin"
+    >
       {navGroups.map(({ label: groupLabel, items: groupItems }) => {
         const isOpen = openGroups.has(groupLabel);
         const singleItem = groupItems.length === 1;
         return (
-          <div key={groupLabel} className="space-y-0.5">
+          <div key={groupLabel} className="space-y-1 py-1.5 first:pt-0 last:pb-0">
             {showLabels && !singleItem ? (
               <button
                 type="button"
@@ -126,31 +129,35 @@ export function AdminLayout() {
                 {toSentenceCase(groupLabel)}
               </button>
             ) : null}
-            {(singleItem || !showLabels || isOpen) &&
-              groupItems.map(({ to, label, icon: Icon, end }) => {
-                const displayLabel = toSentenceCase(getAdminLabel(to, label));
-                return (
-                <NavLink
-                  key={to}
-                  to={to}
-                  end={end}
-                  title={displayLabel}
-                  onClick={isMobile ? closeMobile : undefined}
-                  className={({ isActive }) =>
-                    `flex items-center gap-3 rounded-lg py-2.5 text-sm font-medium transition ${
-                      !showLabels ? "justify-center px-3" : singleItem ? "px-3" : "pl-6 pr-3"
-                    } ${
-                      isActive
-                        ? "bg-primary-600 text-white dark:bg-primary-500"
-                        : "text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-white dark:hover:bg-white/10 dark:hover:text-white"
-                    }`
-                  }
-                >
-                  <Icon className="h-5 w-5 shrink-0" />
-                  {showLabels && <span>{displayLabel}</span>}
-                </NavLink>
-              );
-              })}
+            {(singleItem || !showLabels || isOpen) && (
+              <div className="divide-y-2 divide-slate-200 dark:divide-white/15">
+                {groupItems.map(({ to, label, icon: Icon, end }) => {
+                  const displayLabel = toSentenceCase(getAdminLabel(to, label));
+                  return (
+                  <div key={to} className="py-1 first:pt-0 last:pb-0">
+                    <NavLink
+                      to={to}
+                      end={end}
+                      title={displayLabel}
+                      onClick={isMobile ? closeMobile : undefined}
+                      className={({ isActive }) =>
+                        `flex items-center gap-3 rounded-lg py-2.5 text-sm font-medium transition ${
+                          !showLabels ? "justify-center px-3" : singleItem ? "px-3" : "pl-6 pr-3"
+                        } ${
+                          isActive
+                            ? "bg-primary-600 text-white dark:bg-primary-500"
+                            : "text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-white dark:hover:bg-white/10 dark:hover:text-white"
+                        }`
+                      }
+                    >
+                      <Icon className="h-5 w-5 shrink-0" />
+                      {showLabels && <span>{displayLabel}</span>}
+                    </NavLink>
+                  </div>
+                );
+                })}
+              </div>
+            )}
           </div>
         );
       })}

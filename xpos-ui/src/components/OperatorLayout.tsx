@@ -197,31 +197,34 @@ export function OperatorLayout() {
       );
     }
     return (
-      <nav className="flex flex-1 flex-col gap-1 p-3" aria-label="Main">
-        {visibleMainNavItems.map(({ to, label, icon: Icon, end }) => {
-          const displayLabel = toSentenceCase(getOperatorLabel(to, label));
-          return (
-          <NavLink
-            key={to}
-            to={to}
-            end={end}
-            title={displayLabel}
-            onClick={isMobile ? closeMobile : undefined}
-            className={({ isActive }) =>
-              `flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition ${
-                !showLabels ? "justify-center" : ""
-              } ${
-                isActive
-                  ? "bg-primary-600 text-white dark:bg-primary-500"
-                  : "text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-white dark:hover:bg-white/10 dark:hover:text-white"
-              }`
-            }
-          >
-            {Icon && <Icon className="h-5 w-5 shrink-0" />}
-            {showLabels && <span>{displayLabel}</span>}
-          </NavLink>
-        );
-        })}
+      <nav className="flex flex-1 flex-col p-3" aria-label="Main">
+        <div className="divide-y-2 divide-slate-200 dark:divide-white/15">
+          {visibleMainNavItems.map(({ to, label, icon: Icon, end }) => {
+            const displayLabel = toSentenceCase(getOperatorLabel(to, label));
+            return (
+              <div key={to} className="py-1 first:pt-0 last:pb-0">
+                <NavLink
+                  to={to}
+                  end={end}
+                  title={displayLabel}
+                  onClick={isMobile ? closeMobile : undefined}
+                  className={({ isActive }) =>
+                    `flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition ${
+                      !showLabels ? "justify-center" : ""
+                    } ${
+                      isActive
+                        ? "bg-primary-600 text-white dark:bg-primary-500"
+                        : "text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-white dark:hover:bg-white/10 dark:hover:text-white"
+                    }`
+                  }
+                >
+                  {Icon && <Icon className="h-5 w-5 shrink-0" />}
+                  {showLabels && <span>{displayLabel}</span>}
+                </NavLink>
+              </div>
+            );
+          })}
+        </div>
         {showLabels && (showManageTable || visibleOtherManageItems.length > 0) && (
           <>
             <div className="my-2 border-t border-slate-200 dark:border-white/10" />
