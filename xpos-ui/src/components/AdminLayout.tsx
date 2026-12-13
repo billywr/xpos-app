@@ -25,7 +25,7 @@ function groupNavItems(items: typeof ADMIN_NAV_ITEMS) {
 
 export function AdminLayout() {
   const [collapsed, toggle] = useSidebarCollapsed();
-  const { adminVisibility: visibilityState, getAdminLabel } = useNavVisibilityContext();
+  const { adminVisibility: visibilityState, getAdminLabel, isReady } = useNavVisibilityContext();
   const location = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
 
@@ -82,11 +82,32 @@ export function AdminLayout() {
 
   const HEADER_HEIGHT = "3.5rem";
 
-  const sidebarNav = (isMobile: boolean) => (
+  const sidebarNav = (isMobile: boolean) => {
+    const showLabels = isMobile || !collapsed;
+    if (!isReady) {
+      return (
+        <nav className="flex-1 space-y-2 overflow-y-auto p-2" aria-label="Admin" aria-busy="true">
+          {Array.from({ length: 6 }).map((_, idx) => (
+            <div
+              key={idx}
+              className={`flex items-center gap-3 rounded-lg px-3 py-2.5 ${
+                !showLabels ? "justify-center" : ""
+              }`}
+              aria-hidden="true"
+            >
+              <div className="h-5 w-5 shrink-0 animate-pulse rounded bg-slate-200 dark:bg-white/10" />
+              {showLabels && (
+                <div className="h-4 flex-1 animate-pulse rounded bg-slate-200 dark:bg-white/10" />
+              )}
+            </div>
+          ))}
+        </nav>
+      );
+    }
+    return (
     <nav className="flex-1 space-y-1 overflow-y-auto p-2" aria-label="Admin">
       {navGroups.map(({ label: groupLabel, items: groupItems }) => {
         const isOpen = openGroups.has(groupLabel);
-        const showLabels = isMobile || !collapsed;
         const singleItem = groupItems.length === 1;
         return (
           <div key={groupLabel} className="space-y-0.5">
@@ -134,7 +155,8 @@ export function AdminLayout() {
         );
       })}
     </nav>
-  );
+    );
+  };
 
   return (
     <div className="flex min-h-0 flex-1">

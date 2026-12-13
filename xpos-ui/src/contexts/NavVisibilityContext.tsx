@@ -32,6 +32,8 @@ interface NavVisibilityContextValue {
   darkTheme: string;
   setDarkTheme: (theme: string) => void;
   isLoading: boolean;
+  /** True once visibility settings are available (from cache or API), or when no org exists/query errored */
+  isReady: boolean;
   isSaving: boolean;
   /** True when org must be selected before settings can be saved */
   needsOrgSelection: boolean;

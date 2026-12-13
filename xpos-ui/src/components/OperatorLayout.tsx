@@ -116,6 +116,7 @@ export function OperatorLayout() {
   const [manageOpen, setManageOpen] = useState(true);
 
   const visibilityState = navVisibility?.operatorVisibility ?? null;
+  const isNavReady = navVisibility?.isReady ?? true;
   const getOperatorLabel = navVisibility?.getOperatorLabel ?? ((_, defaultLabel) => defaultLabel);
   const getHeaderLabel = navVisibility?.getHeaderLabel ?? ((_, l) => l);
   const getHeaderLogo = navVisibility?.getHeaderLogo ?? (() => null);
@@ -175,6 +176,26 @@ export function OperatorLayout() {
 
   const sidebarNav = (isMobile: boolean) => {
     const showLabels = isMobile || !collapsed;
+    if (!isNavReady) {
+      return (
+        <nav className="flex flex-1 flex-col gap-2 p-3" aria-label="Main" aria-busy="true">
+          {Array.from({ length: 6 }).map((_, idx) => (
+            <div
+              key={idx}
+              className={`flex items-center gap-3 rounded-lg px-3 py-2.5 ${
+                !showLabels ? "justify-center" : ""
+              }`}
+              aria-hidden="true"
+            >
+              <div className="h-5 w-5 shrink-0 animate-pulse rounded bg-slate-200 dark:bg-white/10" />
+              {showLabels && (
+                <div className="h-4 flex-1 animate-pulse rounded bg-slate-200 dark:bg-white/10" />
+              )}
+            </div>
+          ))}
+        </nav>
+      );
+    }
     return (
       <nav className="flex flex-1 flex-col gap-1 p-3" aria-label="Main">
         {visibleMainNavItems.map(({ to, label, icon: Icon, end }) => {

@@ -72,6 +72,7 @@ const mockContextValue = {
   darkTheme: "petrol",
   setDarkTheme: vi.fn(),
   isLoading: false,
+  isReady: true,
   isSaving: false,
   needsOrgSelection: false,
 };

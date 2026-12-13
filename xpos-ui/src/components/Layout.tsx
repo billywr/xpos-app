@@ -44,6 +44,7 @@ export function Layout() {
   const isOperator = useAppSelector(selectIsOperator);
   const { theme, toggleTheme } = useTheme();
   const navVisibility = useNavVisibilityContextOrNull();
+  const isNavReady = navVisibility?.isReady ?? true;
   const headerVisibility = navVisibility?.headerVisibility ?? {};
   const getHeaderLabel = navVisibility?.getHeaderLabel ?? ((_, l) => l);
   const getHeaderLogo = navVisibility?.getHeaderLogo ?? (() => null);
@@ -147,29 +148,40 @@ export function Layout() {
 
             {/* Desktop nav */}
             <nav className="hidden items-center gap-3 xl:flex sm:gap-4">
-              {filteredNavLinks.map((item) => (
-                <NavLink
-                  key={item.to}
-                  to={item.to}
-                  end={item.end}
-                  className={({ isActive }) => {
-                    const active =
-                      item.to === "/operator"
-                        ? isActive && location.pathname !== "/operator/menu-order"
-                        : item.to === "/operator/menu-order"
-                        ? isActive || location.pathname === "/admin/pos"
-                        : isActive;
-                    return `flex items-center gap-1.5 rounded-lg px-2 py-1.5 ${
-                      active
-                        ? "bg-primary-600 font-semibold text-white dark:bg-primary-500"
-                        : "text-slate-600 hover:bg-slate-100 hover:text-primary-600 dark:text-white/90 dark:hover:bg-white/10 dark:hover:text-white"
-                    }`;
-                  }}
-                >
-                  {item.to === "/" && <LayoutDashboard className="h-4 w-4" />}
-                  {getHeaderLabel(item.to, item.label)}
-                </NavLink>
-              ))}
+              {!isNavReady ? (
+                <div className="flex items-center gap-2" aria-busy="true" aria-hidden="true">
+                  {Array.from({ length: 3 }).map((_, idx) => (
+                    <div
+                      key={idx}
+                      className="h-7 w-16 animate-pulse rounded-lg bg-slate-200 dark:bg-white/10"
+                    />
+                  ))}
+                </div>
+              ) : (
+                filteredNavLinks.map((item) => (
+                  <NavLink
+                    key={item.to}
+                    to={item.to}
+                    end={item.end}
+                    className={({ isActive }) => {
+                      const active =
+                        item.to === "/operator"
+                          ? isActive && location.pathname !== "/operator/menu-order"
+                          : item.to === "/operator/menu-order"
+                          ? isActive || location.pathname === "/admin/pos"
+                          : isActive;
+                      return `flex items-center gap-1.5 rounded-lg px-2 py-1.5 ${
+                        active
+                          ? "bg-primary-600 font-semibold text-white dark:bg-primary-500"
+                          : "text-slate-600 hover:bg-slate-100 hover:text-primary-600 dark:text-white/90 dark:hover:bg-white/10 dark:hover:text-white"
+                      }`;
+                    }}
+                  >
+                    {item.to === "/" && <LayoutDashboard className="h-4 w-4" />}
+                    {getHeaderLabel(item.to, item.label)}
+                  </NavLink>
+                ))
+              )}
               <ContextSelectDropdowns />
               <button
                 type="button"
@@ -237,30 +249,41 @@ export function Layout() {
         {mobileMenuOpen && (
           <div className="border-t border-slate-200 bg-white px-3 pb-3 pt-2 xl:hidden dark:border-white/10 dark:bg-darkNav shadow-xl">
             <nav className="flex flex-col gap-1">
-              {filteredNavLinks.map((item) => (
-                <NavLink
-                  key={item.to}
-                  to={item.to}
-                  end={item.end}
-                  onClick={() => setMobileMenuOpen(false)}
-                  className={({ isActive }) => {
-                    const active =
-                      item.to === "/operator"
-                        ? isActive && location.pathname !== "/operator/menu-order"
-                        : item.to === "/operator/menu-order"
-                        ? isActive || location.pathname === "/admin/pos"
-                        : isActive;
-                    return `flex items-center gap-2 rounded-lg px-3 py-2.5 text-sm font-medium ${
-                      active
-                        ? "bg-primary-600 font-semibold text-white dark:bg-primary-500"
-                        : "text-slate-600 hover:bg-slate-100 hover:text-primary-600 dark:text-white/90 dark:hover:bg-white/10 dark:hover:text-white"
-                    }`;
-                  }}
-                >
-                  {item.to === "/" && <LayoutDashboard className="h-4 w-4" />}
-                  {getHeaderLabel(item.to, item.label)}
-                </NavLink>
-              ))}
+              {!isNavReady ? (
+                <div className="flex flex-col gap-2 py-1" aria-busy="true" aria-hidden="true">
+                  {Array.from({ length: 3 }).map((_, idx) => (
+                    <div
+                      key={idx}
+                      className="h-9 w-full animate-pulse rounded-lg bg-slate-200 dark:bg-white/10"
+                    />
+                  ))}
+                </div>
+              ) : (
+                filteredNavLinks.map((item) => (
+                  <NavLink
+                    key={item.to}
+                    to={item.to}
+                    end={item.end}
+                    onClick={() => setMobileMenuOpen(false)}
+                    className={({ isActive }) => {
+                      const active =
+                        item.to === "/operator"
+                          ? isActive && location.pathname !== "/operator/menu-order"
+                          : item.to === "/operator/menu-order"
+                          ? isActive || location.pathname === "/admin/pos"
+                          : isActive;
+                      return `flex items-center gap-2 rounded-lg px-3 py-2.5 text-sm font-medium ${
+                        active
+                          ? "bg-primary-600 font-semibold text-white dark:bg-primary-500"
+                          : "text-slate-600 hover:bg-slate-100 hover:text-primary-600 dark:text-white/90 dark:hover:bg-white/10 dark:hover:text-white"
+                      }`;
+                    }}
+                  >
+                    {item.to === "/" && <LayoutDashboard className="h-4 w-4" />}
+                    {getHeaderLabel(item.to, item.label)}
+                  </NavLink>
+                ))
+              )}
             </nav>
             <div className="mt-2 border-t border-slate-200 pt-2 dark:border-white/10">
               <ContextSelectDropdowns />

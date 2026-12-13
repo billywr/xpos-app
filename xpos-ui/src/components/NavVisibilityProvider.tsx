@@ -5,7 +5,9 @@ import { selectToken } from "@/store/selectors/authSelectors";
 import { selectOrgId } from "@/store/selectors/orgContextSelectors";
 import { fetchNavVisibility, updateNavVisibility } from "@/api/navVisibility";
 import { APP_NAME_KEY, LOGO_KEY } from "@/config/headerNavItems";
-import { setStoredBranding } from "@/utils/brandingStorage";
+import { getStoredBranding, setStoredBranding } from "@/utils/brandingStorage";
+import { getStoredNavVisibility, setStoredNavVisibility } from "@/utils/navVisibilityStorage";
+import { useActiveOrgs } from "@/hooks/useActiveOrgs";
 import { NavVisibilityContext } from "@/contexts/NavVisibilityContext";
 
 const QUERY_KEY = "nav-visibility";
@@ -14,15 +16,25 @@ export function NavVisibilityProvider({ children }: { children: React.ReactNode 
   const token = useAppSelector(selectToken);
   const orgId = useAppSelector(selectOrgId);
   const queryClient = useQueryClient();
+  const { isLoading: orgsLoading } = useActiveOrgs();
 
   const enabled = Boolean(token && orgId);
 
-  const { data, isLoading } = useQuery({
-    queryKey: [QUERY_KEY, token, orgId],
-    queryFn: () => fetchNavVisibility(token, orgId!),
+  const { data, isLoading: queryLoading, isError } = useQuery({
+    queryKey: [QUERY_KEY, orgId],
+    queryFn: async () => {
+      const result = await fetchNavVisibility(token, orgId!);
+      setStoredNavVisibility(orgId!, result);
+      return result;
+    },
     enabled,
     staleTime: 5 * 60 * 1000,
+    initialData: () => (orgId ? getStoredNavVisibility(orgId) ?? undefined : undefined),
+    initialDataUpdatedAt: 0,
   });
+
+  const isReady = !token || Boolean(data) || isError || (!orgId && !orgsLoading);
+  const isLoading = !isReady || (enabled && queryLoading);
 
   const mutation = useMutation({
     mutationFn: (payload: {
@@ -34,7 +46,10 @@ export function NavVisibilityProvider({ children }: { children: React.ReactNode 
       headerLabels: Record<string, string>;
     }) => updateNavVisibility(token, orgId!, payload),
     onSuccess: (updated) => {
-      queryClient.setQueryData([QUERY_KEY, token, orgId], updated);
+      if (orgId) {
+        setStoredNavVisibility(orgId, updated);
+      }
+      queryClient.setQueryData([QUERY_KEY, orgId], updated);
     },
   });
 
@@ -305,14 +320,25 @@ export function NavVisibilityProvider({ children }: { children: React.ReactNode 
   );
 
   const getHeaderLabel = useCallback(
-    (path: string, defaultLabel: string) => headerLabels[path]?.trim() || defaultLabel,
-    [headerLabels]
+    (path: string, defaultLabel: string) => {
+      const explicit = headerLabels[path]?.trim();
+      if (explicit) return explicit;
+      if (path === APP_NAME_KEY && !data) {
+        return getStoredBranding()?.appName || defaultLabel;
+      }
+      return defaultLabel;
+    },
+    [headerLabels, data]
   );
 
   const getHeaderLogo = useCallback(() => {
     const v = headerLabels[LOGO_KEY];
-    return v && v.startsWith("data:") ? v : null;
-  }, [headerLabels]);
+    if (v && v.startsWith("data:")) return v;
+    if (!data) {
+      return getStoredBranding()?.logoDataUrl ?? null;
+    }
+    return null;
+  }, [headerLabels, data]);
 
   useEffect(() => {
     if (!enabled || !data) return;
@@ -422,7 +448,8 @@ export function NavVisibilityProvider({ children }: { children: React.ReactNode 
       setHeaderLogo,
       darkTheme,
       setDarkTheme,
-      isLoading: enabled && isLoading,
+      isLoading,
+      isReady,
       isSaving: mutation.isPending,
       needsOrgSelection: !orgId,
     }),
@@ -452,8 +479,8 @@ export function NavVisibilityProvider({ children }: { children: React.ReactNode 
       setHeaderLogo,
       darkTheme,
       setDarkTheme,
-      enabled,
       isLoading,
+      isReady,
       mutation.isPending,
       orgId,
     ]

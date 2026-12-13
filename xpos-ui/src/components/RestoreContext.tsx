@@ -2,7 +2,7 @@ import { useEffect, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useAppSelector } from "@/hooks/useAppSelector";
 import { useAppDispatch } from "@/hooks/useAppDispatch";
-import { setOrg, setBranch, setTerminal } from "@/store/slices/orgContextSlice";
+import { setOrg, setBranch, setTerminal, clearContext } from "@/store/slices/orgContextSlice";
 import { selectToken } from "@/store/selectors/authSelectors";
 import {
   selectOrgId,
@@ -63,17 +63,27 @@ export function RestoreContext() {
     retry: false,
   });
 
+  // Restore stored context immediately without waiting for activeOrgs to load
   useEffect(() => {
-    if (!token || orgId || activeOrgs.length === 0) return;
+    if (!token || orgId) return;
+    const ctx = getStoredContext();
+    if (!ctx) return;
+    dispatch(setOrg({ orgId: ctx.orgId, orgName: ctx.orgName }));
+    dispatch(setBranch({ branchId: ctx.branchId, branchName: ctx.branchName }));
+    dispatch(setTerminal({ terminalId: ctx.terminalId, terminalName: ctx.terminalName }));
+  }, [token, orgId, dispatch]);
+
+  // Validate restored context once activeOrgs resolves
+  useEffect(() => {
+    if (!token || activeOrgs.length === 0) return;
     const ctx = getStoredContext();
     if (!ctx) return;
     if (!activeOrgIds.has(ctx.orgId)) {
       clearStoredContext();
-      return;
+      if (orgId === ctx.orgId) {
+        dispatch(clearContext());
+      }
     }
-    dispatch(setOrg({ orgId: ctx.orgId, orgName: ctx.orgName }));
-    dispatch(setBranch({ branchId: ctx.branchId, branchName: ctx.branchName }));
-    dispatch(setTerminal({ terminalId: ctx.terminalId, terminalName: ctx.terminalName }));
   }, [token, orgId, activeOrgs.length, activeOrgIds, dispatch]);
 
   useEffect(() => {
