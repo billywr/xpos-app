@@ -1,5 +1,10 @@
 package com.blinc.xpos.modules.mpesa.service.impl;
 
+import com.blinc.xpos.common.audit.AuditAction;
+import com.blinc.xpos.common.audit.AuditEventCommand;
+import com.blinc.xpos.common.audit.AuditModule;
+import com.blinc.xpos.common.audit.AuditOutcome;
+import com.blinc.xpos.common.audit.EnterpriseAuditService;
 import com.blinc.xpos.common.error.BadRequestException;
 import com.blinc.xpos.common.error.ConflictException;
 import com.blinc.xpos.common.error.NotFoundException;
@@ -21,6 +26,7 @@ import com.blinc.xpos.modules.organization.service.BranchService;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
@@ -33,6 +39,7 @@ public class MpesaConfigServiceImpl implements MpesaConfigService {
   private final OrgRepository orgRepository;
   private final BranchService branchService;
   private final DarajaClient darajaClient;
+  private final EnterpriseAuditService auditService;
   private final Clock clock;
 
   public MpesaConfigServiceImpl(
@@ -40,11 +47,13 @@ public class MpesaConfigServiceImpl implements MpesaConfigService {
       OrgRepository orgRepository,
       BranchService branchService,
       DarajaClient darajaClient,
+      EnterpriseAuditService auditService,
       Clock clock) {
     this.mpesaConfigRepository = Objects.requireNonNull(mpesaConfigRepository);
     this.orgRepository = Objects.requireNonNull(orgRepository);
     this.branchService = Objects.requireNonNull(branchService);
     this.darajaClient = Objects.requireNonNull(darajaClient);
+    this.auditService = Objects.requireNonNull(auditService);
     this.clock = Objects.requireNonNull(clock);
   }
 
@@ -65,9 +74,23 @@ public class MpesaConfigServiceImpl implements MpesaConfigService {
   public MpesaOperatorSettingsResponse updateOperatorSettings(
       UUID orgId, boolean stkOperatorEnabled) {
     Org org = requireOrg(orgId);
+    boolean previous = org.isMpesaStkOperatorEnabled();
     org.setMpesaStkOperatorEnabled(stkOperatorEnabled);
     org.setUpdatedAt(Instant.now(clock));
     orgRepository.save(org);
+    auditService.record(
+        AuditEventCommand.builder()
+            .orgId(orgId)
+            .action(AuditAction.SETTING_CHANGE)
+            .module(AuditModule.MPESA)
+            .entityType("MPESA_OPERATOR_SETTINGS")
+            .entityId(orgId)
+            .resourceDisplayName(org.getName())
+            .description("Updated M-Pesa STK operator setting to " + stkOperatorEnabled)
+            .beforeState(Map.of("mpesaStkOperatorEnabled", previous))
+            .afterState(Map.of("mpesaStkOperatorEnabled", stkOperatorEnabled))
+            .outcome(AuditOutcome.SUCCESS)
+            .build());
     return new MpesaOperatorSettingsResponse(stkOperatorEnabled);
   }
 
@@ -119,7 +142,31 @@ public class MpesaConfigServiceImpl implements MpesaConfigService {
                   "MPESA_CONFIG_EXISTS", "Active org-default M-Pesa config already exists");
             });
     MpesaConfig config = buildConfig(orgId, null, request);
-    return toResponse(mpesaConfigRepository.save(config));
+    MpesaConfig saved = mpesaConfigRepository.save(config);
+    auditService.record(
+        AuditEventCommand.builder()
+            .orgId(orgId)
+            .action(AuditAction.CREATE)
+            .module(AuditModule.MPESA)
+            .entityType("MPESA_CONFIG")
+            .entityId(saved.getId())
+            .resourceDisplayName("Org M-Pesa config (" + saved.getShortcode() + ")")
+            .description("Created org-default M-Pesa Daraja configuration")
+            .afterState(
+                Map.of(
+                    "environment",
+                    saved.getEnvironment().name(),
+                    "shortcode",
+                    saved.getShortcode(),
+                    "consumerKey",
+                    saved.getConsumerKey(),
+                    "consumerSecret",
+                    saved.getConsumerSecret(),
+                    "passkey",
+                    saved.getPasskey()))
+            .outcome(AuditOutcome.SUCCESS)
+            .build());
+    return toResponse(saved);
   }
 
   @Override
@@ -186,6 +233,28 @@ public class MpesaConfigServiceImpl implements MpesaConfigService {
     config.setUpdatedAt(Instant.now(clock));
     MpesaConfig saved = mpesaConfigRepository.save(config);
     darajaClient.invalidateOAuthCache(saved.getId());
+    auditService.record(
+        AuditEventCommand.builder()
+            .orgId(orgId)
+            .branchId(saved.getBranch() != null ? saved.getBranch().getId() : null)
+            .action(AuditAction.UPDATE)
+            .module(AuditModule.MPESA)
+            .entityType("MPESA_CONFIG")
+            .entityId(saved.getId())
+            .resourceDisplayName("M-Pesa config (" + saved.getShortcode() + ")")
+            .description("Updated M-Pesa Daraja configuration")
+            .afterState(
+                Map.of(
+                    "environment",
+                    saved.getEnvironment().name(),
+                    "shortcode",
+                    saved.getShortcode(),
+                    "status",
+                    saved.getStatus().name(),
+                    "stkAutoComplete",
+                    saved.isStkAutoComplete()))
+            .outcome(AuditOutcome.SUCCESS)
+            .build());
     return toResponse(saved);
   }
 
@@ -193,9 +262,24 @@ public class MpesaConfigServiceImpl implements MpesaConfigService {
   @Transactional
   public void deactivate(UUID orgId, UUID configId) {
     MpesaConfig config = requireConfig(orgId, configId);
+    MpesaConfigStatus previous = config.getStatus();
     config.setStatus(MpesaConfigStatus.INACTIVE);
     config.setUpdatedAt(Instant.now(clock));
     mpesaConfigRepository.save(config);
+    auditService.record(
+        AuditEventCommand.builder()
+            .orgId(orgId)
+            .branchId(config.getBranch() != null ? config.getBranch().getId() : null)
+            .action(AuditAction.ACCOUNT_DEACTIVATED)
+            .module(AuditModule.MPESA)
+            .entityType("MPESA_CONFIG")
+            .entityId(config.getId())
+            .resourceDisplayName("M-Pesa config (" + config.getShortcode() + ")")
+            .description("Deactivated M-Pesa Daraja configuration")
+            .beforeState(Map.of("status", previous.name()))
+            .afterState(Map.of("status", MpesaConfigStatus.INACTIVE.name()))
+            .outcome(AuditOutcome.SUCCESS)
+            .build());
   }
 
   private MpesaConfig buildConfig(UUID orgId, Branch branch, MpesaConfigCreateRequest request) {

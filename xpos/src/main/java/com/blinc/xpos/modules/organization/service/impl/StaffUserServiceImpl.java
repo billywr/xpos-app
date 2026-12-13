@@ -1,5 +1,10 @@
 package com.blinc.xpos.modules.organization.service.impl;
 
+import com.blinc.xpos.common.audit.AuditAction;
+import com.blinc.xpos.common.audit.AuditEventCommand;
+import com.blinc.xpos.common.audit.AuditModule;
+import com.blinc.xpos.common.audit.AuditOutcome;
+import com.blinc.xpos.common.audit.EnterpriseAuditService;
 import com.blinc.xpos.common.constants.enums.StatusCommon;
 import com.blinc.xpos.common.error.ConflictException;
 import com.blinc.xpos.common.error.NotFoundException;
@@ -10,6 +15,7 @@ import com.blinc.xpos.modules.organization.service.OrgService;
 import com.blinc.xpos.modules.organization.service.StaffUserService;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
@@ -22,12 +28,17 @@ public class StaffUserServiceImpl implements StaffUserService {
 
   private final StaffUserRepository staffUserRepository;
   private final OrgService orgService;
+  private final EnterpriseAuditService auditService;
   private final Clock clock;
 
   public StaffUserServiceImpl(
-      StaffUserRepository staffUserRepository, OrgService orgService, Clock clock) {
+      StaffUserRepository staffUserRepository,
+      OrgService orgService,
+      EnterpriseAuditService auditService,
+      Clock clock) {
     this.staffUserRepository = Objects.requireNonNull(staffUserRepository, "staffUserRepository");
     this.orgService = Objects.requireNonNull(orgService, "orgService");
+    this.auditService = Objects.requireNonNull(auditService, "auditService");
     this.clock = Objects.requireNonNull(clock, "clock");
   }
 
@@ -59,7 +70,27 @@ public class StaffUserServiceImpl implements StaffUserService {
     staffUser.setCreatedAt(now);
     staffUser.setUpdatedAt(now);
 
-    return staffUserRepository.save(staffUser);
+    StaffUser saved = staffUserRepository.save(staffUser);
+    auditService.record(
+        AuditEventCommand.builder()
+            .orgId(orgId)
+            .action(AuditAction.CREATE)
+            .module(AuditModule.ORGANIZATION)
+            .entityType("STAFF_USER")
+            .entityId(saved.getId())
+            .resourceDisplayName(saved.getUsername())
+            .description("Created staff user " + saved.getUsername())
+            .afterState(
+                Map.of(
+                    "username",
+                    saved.getUsername(),
+                    "iamUserId",
+                    saved.getIamUserId(),
+                    "status",
+                    saved.getStatus().name()))
+            .outcome(AuditOutcome.SUCCESS)
+            .build());
+    return saved;
   }
 
   @Override
@@ -90,19 +121,55 @@ public class StaffUserServiceImpl implements StaffUserService {
   @Transactional
   public StaffUser updateStatus(UUID orgId, UUID staffUserId, StatusCommon status) {
     StaffUser staffUser = require(orgId, staffUserId);
+    StatusCommon previousStatus = staffUser.getStatus();
     if (status != null) {
       staffUser.setStatus(status);
     }
     staffUser.setUpdatedAt(Instant.now(clock));
-    return staffUserRepository.save(staffUser);
+    StaffUser saved = staffUserRepository.save(staffUser);
+    AuditAction action =
+        status == StatusCommon.ACTIVE
+            ? AuditAction.ACCOUNT_ACTIVATED
+            : (status == StatusCommon.INACTIVE
+                ? AuditAction.ACCOUNT_DEACTIVATED
+                : AuditAction.UPDATE);
+    auditService.record(
+        AuditEventCommand.builder()
+            .orgId(orgId)
+            .action(action)
+            .module(AuditModule.ORGANIZATION)
+            .entityType("STAFF_USER")
+            .entityId(saved.getId())
+            .resourceDisplayName(saved.getUsername())
+            .description(
+                "Updated staff user status for " + saved.getUsername() + " to " + saved.getStatus())
+            .beforeState(Map.of("status", previousStatus.name()))
+            .afterState(Map.of("status", saved.getStatus().name()))
+            .outcome(AuditOutcome.SUCCESS)
+            .build());
+    return saved;
   }
 
   @Override
   @Transactional
   public void softDelete(UUID orgId, UUID staffUserId) {
     StaffUser staffUser = require(orgId, staffUserId);
+    StatusCommon previousStatus = staffUser.getStatus();
     staffUser.setStatus(StatusCommon.DELETED);
     staffUser.setUpdatedAt(Instant.now(clock));
     staffUserRepository.save(staffUser);
+    auditService.record(
+        AuditEventCommand.builder()
+            .orgId(orgId)
+            .action(AuditAction.DELETE)
+            .module(AuditModule.ORGANIZATION)
+            .entityType("STAFF_USER")
+            .entityId(staffUser.getId())
+            .resourceDisplayName(staffUser.getUsername())
+            .description("Deleted staff user " + staffUser.getUsername())
+            .beforeState(Map.of("status", previousStatus.name()))
+            .afterState(Map.of("status", StatusCommon.DELETED.name()))
+            .outcome(AuditOutcome.SUCCESS)
+            .build());
   }
 }

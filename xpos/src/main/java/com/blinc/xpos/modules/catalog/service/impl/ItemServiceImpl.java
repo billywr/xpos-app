@@ -1,5 +1,10 @@
 package com.blinc.xpos.modules.catalog.service.impl;
 
+import com.blinc.xpos.common.audit.AuditAction;
+import com.blinc.xpos.common.audit.AuditEventCommand;
+import com.blinc.xpos.common.audit.AuditModule;
+import com.blinc.xpos.common.audit.AuditOutcome;
+import com.blinc.xpos.common.audit.EnterpriseAuditService;
 import com.blinc.xpos.common.constants.enums.ItemType;
 import com.blinc.xpos.common.error.BadRequestException;
 import com.blinc.xpos.common.error.NotFoundException;
@@ -19,6 +24,7 @@ import java.math.RoundingMode;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import org.springframework.context.annotation.Lazy;
@@ -36,6 +42,7 @@ public class ItemServiceImpl implements ItemService {
   private final UomService uomService;
   private final TaxProfileService taxProfileService;
   private final ScheduledPriceService scheduledPriceService;
+  private final EnterpriseAuditService auditService;
   private final Clock clock;
 
   public ItemServiceImpl(
@@ -45,6 +52,7 @@ public class ItemServiceImpl implements ItemService {
       UomService uomService,
       TaxProfileService taxProfileService,
       @Lazy ScheduledPriceService scheduledPriceService,
+      EnterpriseAuditService auditService,
       Clock clock) {
     this.itemRepository = Objects.requireNonNull(itemRepository, "itemRepository");
     this.orgService = Objects.requireNonNull(orgService, "orgService");
@@ -53,6 +61,7 @@ public class ItemServiceImpl implements ItemService {
     this.taxProfileService = Objects.requireNonNull(taxProfileService, "taxProfileService");
     this.scheduledPriceService =
         Objects.requireNonNull(scheduledPriceService, "scheduledPriceService");
+    this.auditService = Objects.requireNonNull(auditService, "auditService");
     this.clock = Objects.requireNonNull(clock, "clock");
   }
 
@@ -109,7 +118,20 @@ public class ItemServiceImpl implements ItemService {
     Instant now = Instant.now(clock);
     item.setCreatedAt(now);
     item.setUpdatedAt(now);
-    return itemRepository.save(item);
+    Item saved = itemRepository.save(item);
+    auditService.record(
+        AuditEventCommand.builder()
+            .orgId(orgId)
+            .action(AuditAction.CREATE)
+            .module(AuditModule.CATALOG)
+            .entityType("ITEM")
+            .entityId(saved.getId())
+            .resourceDisplayName(saved.getName())
+            .description("Created catalog item " + saved.getName())
+            .afterState(itemSnapshot(saved))
+            .outcome(AuditOutcome.SUCCESS)
+            .build());
+    return saved;
   }
 
   private static void validateBuyingAndSellingPrice(
@@ -173,6 +195,7 @@ public class ItemServiceImpl implements ItemService {
     BigDecimal effectiveSelling = active ? defaultSellingPrice : zeroMoney();
     validateBuyingAndSellingPrice(buyingPrice, effectiveSelling);
     Item item = require(orgId, itemId);
+    Map<String, Object> before = itemSnapshot(item);
     item.setSku(sku);
     item.setName(name);
     item.setItemType(itemType);
@@ -202,18 +225,64 @@ public class ItemServiceImpl implements ItemService {
     if (!active) {
       scheduledPriceService.removeAllScheduledPricesForItem(orgId, itemId);
     }
-    return itemRepository.save(item);
+    Item saved = itemRepository.save(item);
+    auditService.record(
+        AuditEventCommand.builder()
+            .orgId(orgId)
+            .action(AuditAction.UPDATE)
+            .module(AuditModule.CATALOG)
+            .entityType("ITEM")
+            .entityId(saved.getId())
+            .resourceDisplayName(saved.getName())
+            .description("Updated catalog item " + saved.getName())
+            .beforeState(before)
+            .afterState(itemSnapshot(saved))
+            .outcome(AuditOutcome.SUCCESS)
+            .build());
+    return saved;
   }
 
   @Override
   @Transactional
   public void delete(UUID orgId, UUID itemId) {
     Item item = require(orgId, itemId);
+    Map<String, Object> before = itemSnapshot(item);
     item.setActive(false);
     item.setDefaultSellingPrice(zeroMoney());
     scheduledPriceService.removeAllScheduledPricesForItem(orgId, itemId);
     item.setUpdatedAt(Instant.now(clock));
-    itemRepository.save(item);
+    Item saved = itemRepository.save(item);
+    auditService.record(
+        AuditEventCommand.builder()
+            .orgId(orgId)
+            .action(AuditAction.DELETE)
+            .module(AuditModule.CATALOG)
+            .entityType("ITEM")
+            .entityId(saved.getId())
+            .resourceDisplayName(saved.getName())
+            .description("Deactivated catalog item " + saved.getName())
+            .beforeState(before)
+            .afterState(itemSnapshot(saved))
+            .outcome(AuditOutcome.SUCCESS)
+            .build());
+  }
+
+  private static Map<String, Object> itemSnapshot(Item item) {
+    return Map.of(
+        "sku",
+        item.getSku() != null ? item.getSku() : "",
+        "name",
+        item.getName() != null ? item.getName() : "",
+        "active",
+        Boolean.TRUE.equals(item.getActive()),
+        "trackInventory",
+        Boolean.TRUE.equals(item.getTrackInventory()),
+        "buyingPrice",
+        item.getBuyingPrice() != null ? item.getBuyingPrice() : BigDecimal.ZERO,
+        "defaultSellingPrice",
+        item.getDefaultSellingPrice() != null ? item.getDefaultSellingPrice() : BigDecimal.ZERO,
+        "visibleInPos",
+        item.isVisibleInPos());
   }
 
   @Override

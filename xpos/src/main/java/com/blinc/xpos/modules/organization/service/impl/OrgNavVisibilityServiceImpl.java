@@ -1,5 +1,10 @@
 package com.blinc.xpos.modules.organization.service.impl;
 
+import com.blinc.xpos.common.audit.AuditAction;
+import com.blinc.xpos.common.audit.AuditEventCommand;
+import com.blinc.xpos.common.audit.AuditModule;
+import com.blinc.xpos.common.audit.AuditOutcome;
+import com.blinc.xpos.common.audit.EnterpriseAuditService;
 import com.blinc.xpos.modules.organization.domain.Org;
 import com.blinc.xpos.modules.organization.domain.OrgNavVisibility;
 import com.blinc.xpos.modules.organization.repository.OrgNavVisibilityRepository;
@@ -33,16 +38,19 @@ public class OrgNavVisibilityServiceImpl implements OrgNavVisibilityService {
   private final OrgNavVisibilityRepository repository;
   private final OrgService orgService;
   private final ObjectMapper objectMapper;
+  private final EnterpriseAuditService auditService;
   private final Clock clock;
 
   public OrgNavVisibilityServiceImpl(
       OrgNavVisibilityRepository repository,
       OrgService orgService,
       ObjectMapper objectMapper,
+      EnterpriseAuditService auditService,
       Clock clock) {
     this.repository = Objects.requireNonNull(repository, "repository");
     this.orgService = Objects.requireNonNull(orgService, "orgService");
     this.objectMapper = Objects.requireNonNull(objectMapper, "objectMapper");
+    this.auditService = Objects.requireNonNull(auditService, "auditService");
     this.clock = Objects.requireNonNull(clock, "clock");
   }
 
@@ -78,11 +86,27 @@ public class OrgNavVisibilityServiceImpl implements OrgNavVisibilityService {
 
     OrgNavVisibility entity =
         repository.findByOrgIdAndScope(orgId, scope).orElseGet(() -> createNew(org, scope));
+    Map<String, Boolean> previous = jsonToMap(entity);
 
     JsonNode json = objectMapper.valueToTree(sanitized);
     entity.setVisibilityJson(json);
     entity.setUpdatedAt(Instant.now(clock));
-    repository.save(entity);
+    OrgNavVisibility saved = repository.save(entity);
+    if (!Objects.equals(previous, sanitized)) {
+      auditService.record(
+          AuditEventCommand.builder()
+              .orgId(orgId)
+              .action(AuditAction.SETTING_CHANGE)
+              .module(AuditModule.SETTINGS)
+              .entityType("ORG_NAV_VISIBILITY")
+              .entityId(saved.getId())
+              .resourceDisplayName("Navigation visibility (" + scope + ")")
+              .description("Updated navigation visibility settings for scope " + scope)
+              .beforeState(previous)
+              .afterState(sanitized)
+              .outcome(AuditOutcome.SUCCESS)
+              .build());
+    }
   }
 
   @Override
@@ -95,11 +119,27 @@ public class OrgNavVisibilityServiceImpl implements OrgNavVisibilityService {
 
     OrgNavVisibility entity =
         repository.findByOrgIdAndScope(orgId, scope).orElseGet(() -> createNew(org, scope));
+    Map<String, String> previous = labelsJsonToMap(entity);
 
     JsonNode json = objectMapper.valueToTree(sanitized);
     entity.setLabelsJson(json);
     entity.setUpdatedAt(Instant.now(clock));
-    repository.save(entity);
+    OrgNavVisibility saved = repository.save(entity);
+    if (!Objects.equals(previous, sanitized)) {
+      auditService.record(
+          AuditEventCommand.builder()
+              .orgId(orgId)
+              .action(AuditAction.SETTING_CHANGE)
+              .module(AuditModule.SETTINGS)
+              .entityType("ORG_NAV_LABELS")
+              .entityId(saved.getId())
+              .resourceDisplayName("Navigation labels (" + scope + ")")
+              .description("Updated navigation label settings for scope " + scope)
+              .beforeState(previous)
+              .afterState(sanitized)
+              .outcome(AuditOutcome.SUCCESS)
+              .build());
+    }
   }
 
   @Override

@@ -1,5 +1,10 @@
 package com.blinc.xpos.modules.debt.service.impl;
 
+import com.blinc.xpos.common.audit.AuditAction;
+import com.blinc.xpos.common.audit.AuditEventCommand;
+import com.blinc.xpos.common.audit.AuditModule;
+import com.blinc.xpos.common.audit.AuditOutcome;
+import com.blinc.xpos.common.audit.EnterpriseAuditService;
 import com.blinc.xpos.common.constants.enums.CustomerDebtStatus;
 import com.blinc.xpos.common.error.BadRequestException;
 import com.blinc.xpos.common.error.NotFoundException;
@@ -25,6 +30,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
@@ -44,6 +50,7 @@ public class CustomerDebtServiceImpl implements CustomerDebtService {
   private final ShiftService shiftService;
   private final TerminalService terminalService;
   private final SaleService saleService;
+  private final EnterpriseAuditService auditService;
   private final Clock clock;
 
   public CustomerDebtServiceImpl(
@@ -54,6 +61,7 @@ public class CustomerDebtServiceImpl implements CustomerDebtService {
       ShiftService shiftService,
       TerminalService terminalService,
       SaleService saleService,
+      EnterpriseAuditService auditService,
       Clock clock) {
     this.customerDebtRepository =
         Objects.requireNonNull(customerDebtRepository, "customerDebtRepository");
@@ -63,6 +71,7 @@ public class CustomerDebtServiceImpl implements CustomerDebtService {
     this.shiftService = Objects.requireNonNull(shiftService, "shiftService");
     this.terminalService = Objects.requireNonNull(terminalService, "terminalService");
     this.saleService = Objects.requireNonNull(saleService, "saleService");
+    this.auditService = Objects.requireNonNull(auditService, "auditService");
     this.clock = Objects.requireNonNull(clock, "clock");
   }
 
@@ -304,8 +313,29 @@ public class CustomerDebtServiceImpl implements CustomerDebtService {
       throw new BadRequestException(
           "PAYMENT_EXCEEDS_DEBT", "Payment exceeds the outstanding amount.");
     }
+    BigDecimal previousPaid = debt.getAmountSettled();
+    CustomerDebtStatus previousStatus = debt.getStatus();
     applySettlement(debt, paymentAmount);
-    return customerDebtRepository.save(debt);
+    CustomerDebt saved = customerDebtRepository.save(debt);
+    auditService.record(
+        AuditEventCommand.builder()
+            .orgId(orgId)
+            .branchId(saved.getBranch().getId())
+            .actorStaffUserId(settledByStaffUserId)
+            .action(AuditAction.SETTLE)
+            .module(AuditModule.DEBT)
+            .entityType("CUSTOMER_DEBT")
+            .entityId(saved.getId())
+            .resourceDisplayName(saved.getCustomer().getName())
+            .description("Settled debt payment of " + paymentAmount)
+            .beforeState(Map.of("amountSettled", previousPaid, "status", previousStatus.name()))
+            .afterState(
+                Map.of(
+                    "amountSettled", saved.getAmountSettled(), "status", saved.getStatus().name()))
+            .outcome(AuditOutcome.SUCCESS)
+            .tamperVault(true)
+            .build());
+    return saved;
   }
 
   @Override
@@ -324,7 +354,28 @@ public class CustomerDebtServiceImpl implements CustomerDebtService {
     List<CustomerDebt> debts =
         customerDebtRepository.findUnsettledByCustomerOrderByCreatedAtAsc(
             orgId, branchId, customerId);
-    return allocatePaymentAcrossDebts(debts, paymentAmount);
+    CustomerDebtBulkSettleResult result = allocatePaymentAcrossDebts(debts, paymentAmount);
+    auditService.record(
+        AuditEventCommand.builder()
+            .orgId(orgId)
+            .branchId(branchId)
+            .actorStaffUserId(settledByStaffUserId)
+            .action(AuditAction.SETTLE)
+            .module(AuditModule.DEBT)
+            .entityType("CUSTOMER_DEBT_BULK")
+            .entityId(customerId)
+            .resourceDisplayName("Bulk debt settlement")
+            .description(
+                "Bulk settled "
+                    + result.allocations().size()
+                    + " customer debts totaling "
+                    + paymentAmount)
+            .metadata(
+                Map.of("debtCount", result.allocations().size(), "paymentAmount", paymentAmount))
+            .outcome(AuditOutcome.SUCCESS)
+            .tamperVault(true)
+            .build());
+    return result;
   }
 
   @Override

@@ -81,11 +81,13 @@ import {
   Search,
   X,
   FileText,
+  ShieldCheck,
   Table2,
 } from "lucide-react";
 import { PageHeader } from "@/components/PageHeader";
 import { AdminTabList, type AdminTabItem } from "@/components/ui/AdminTabs";
 import { MpesaSettingsSection } from "@/features/admin/MpesaSettingsSection";
+import { AuditSettingsSection } from "@/features/admin/AuditSettingsSection";
 import { FormCustomizationSettingsSection } from "@/features/admin/FormCustomizationSettingsSection";
 import { TableCustomizationSettingsSection } from "@/features/admin/TableCustomizationSettingsSection";
 import { resizeImageForLogo } from "@/utils/logoResize";
@@ -98,6 +100,7 @@ export type SettingsTabId =
   | "forms"
   | "tables"
   | "mpesa"
+  | "audit"
   | "assistant"
   | "appearance";
 
@@ -109,6 +112,7 @@ export const SETTINGS_TABS: AdminTabItem[] = [
   { id: "forms", label: "Forms & sheets", icon: FileText, enabled: true },
   { id: "tables", label: "Tables & lists", icon: Table2, enabled: true },
   { id: "mpesa", label: "M-Pesa", icon: Smartphone, enabled: true },
+  { id: "audit", label: "Audit trail", icon: ShieldCheck, enabled: true },
   { id: "assistant", label: "AI assistant", icon: Sparkles, enabled: true },
   { id: "appearance", label: "Appearance", icon: Palette, enabled: true },
 ];
@@ -1705,6 +1709,16 @@ export function AdminSettingsPage() {
           "branch",
         ],
         render: renderMpesa,
+      },
+      {
+        id: "audit",
+        tabId: "audit",
+        tabLabel: "Audit trail",
+        title: "Audit trail & permissions",
+        description:
+          "Enable or disable the Audit trail menu in the sidebar, configure retention, and manage staff audit permissions.",
+        keywords: ["audit", "trail", "logs", "security", "compliance", "permissions", "retention"],
+        render: () => <AuditSettingsSection />,
       },
       {
         id: "assistant",

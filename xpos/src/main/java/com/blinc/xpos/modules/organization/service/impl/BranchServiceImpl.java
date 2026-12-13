@@ -1,5 +1,10 @@
 package com.blinc.xpos.modules.organization.service.impl;
 
+import com.blinc.xpos.common.audit.AuditAction;
+import com.blinc.xpos.common.audit.AuditEventCommand;
+import com.blinc.xpos.common.audit.AuditModule;
+import com.blinc.xpos.common.audit.AuditOutcome;
+import com.blinc.xpos.common.audit.EnterpriseAuditService;
 import com.blinc.xpos.common.constants.enums.StatusCommon;
 import com.blinc.xpos.common.error.NotFoundException;
 import com.blinc.xpos.modules.compliance.domain.TaxAgencyConfig;
@@ -17,6 +22,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
@@ -35,6 +41,7 @@ public class BranchServiceImpl implements BranchService {
   private final ReceiptTemplateRepository receiptTemplateRepository;
   private final OrgService orgService;
   private final BusinessService businessService;
+  private final EnterpriseAuditService auditService;
   private final Clock clock;
 
   public BranchServiceImpl(
@@ -43,6 +50,7 @@ public class BranchServiceImpl implements BranchService {
       ReceiptTemplateRepository receiptTemplateRepository,
       OrgService orgService,
       BusinessService businessService,
+      EnterpriseAuditService auditService,
       Clock clock) {
     this.branchRepository = Objects.requireNonNull(branchRepository, "branchRepository");
     this.taxAgencyConfigRepository =
@@ -51,6 +59,7 @@ public class BranchServiceImpl implements BranchService {
         Objects.requireNonNull(receiptTemplateRepository, "receiptTemplateRepository");
     this.orgService = Objects.requireNonNull(orgService, "orgService");
     this.businessService = Objects.requireNonNull(businessService, "businessService");
+    this.auditService = Objects.requireNonNull(auditService, "auditService");
     this.clock = Objects.requireNonNull(clock, "clock");
   }
 
@@ -81,7 +90,30 @@ public class BranchServiceImpl implements BranchService {
     Instant now = Instant.now(clock);
     branch.setCreatedAt(now);
     branch.setUpdatedAt(now);
-    return branchRepository.save(branch);
+    Branch saved = branchRepository.save(branch);
+    auditService.record(
+        AuditEventCommand.builder()
+            .orgId(orgId)
+            .branchId(saved.getId())
+            .action(AuditAction.CREATE)
+            .module(AuditModule.ORGANIZATION)
+            .entityType("BRANCH")
+            .entityId(saved.getId())
+            .resourceDisplayName(saved.getName())
+            .description("Created branch " + saved.getName())
+            .afterState(
+                Map.of(
+                    "name",
+                    saved.getName(),
+                    "timezone",
+                    saved.getTimezone(),
+                    "currency",
+                    saved.getCurrency(),
+                    "status",
+                    saved.getStatus().name()))
+            .outcome(AuditOutcome.SUCCESS)
+            .build());
+    return saved;
   }
 
   @Override
@@ -113,6 +145,16 @@ public class BranchServiceImpl implements BranchService {
       UUID receiptTemplateId,
       StatusCommon status) {
     Branch branch = require(orgId, branchId);
+    Map<String, Object> before =
+        Map.of(
+            "name",
+            branch.getName(),
+            "timezone",
+            branch.getTimezone(),
+            "currency",
+            branch.getCurrency(),
+            "status",
+            branch.getStatus().name());
     branch.setName(name);
     if (timezone != null && !timezone.isBlank()) {
       branch.setTimezone(timezone.trim());
@@ -127,7 +169,31 @@ public class BranchServiceImpl implements BranchService {
       branch.setStatus(status);
     }
     branch.setUpdatedAt(Instant.now(clock));
-    return branchRepository.save(branch);
+    Branch saved = branchRepository.save(branch);
+    auditService.record(
+        AuditEventCommand.builder()
+            .orgId(orgId)
+            .branchId(saved.getId())
+            .action(AuditAction.UPDATE)
+            .module(AuditModule.ORGANIZATION)
+            .entityType("BRANCH")
+            .entityId(saved.getId())
+            .resourceDisplayName(saved.getName())
+            .description("Updated branch " + saved.getName())
+            .beforeState(before)
+            .afterState(
+                Map.of(
+                    "name",
+                    saved.getName(),
+                    "timezone",
+                    saved.getTimezone(),
+                    "currency",
+                    saved.getCurrency(),
+                    "status",
+                    saved.getStatus().name()))
+            .outcome(AuditOutcome.SUCCESS)
+            .build());
+    return saved;
   }
 
   private TaxAgencyConfig resolveTaxAgency(UUID orgId, UUID taxAgencyConfigId) {
@@ -157,9 +223,24 @@ public class BranchServiceImpl implements BranchService {
   @Transactional
   public void softDelete(UUID orgId, UUID branchId) {
     Branch branch = require(orgId, branchId);
+    StatusCommon previous = branch.getStatus();
     branch.setStatus(StatusCommon.DELETED);
     branch.setUpdatedAt(Instant.now(clock));
     branchRepository.save(branch);
+    auditService.record(
+        AuditEventCommand.builder()
+            .orgId(orgId)
+            .branchId(branch.getId())
+            .action(AuditAction.DELETE)
+            .module(AuditModule.ORGANIZATION)
+            .entityType("BRANCH")
+            .entityId(branch.getId())
+            .resourceDisplayName(branch.getName())
+            .description("Deleted branch " + branch.getName())
+            .beforeState(Map.of("status", previous.name()))
+            .afterState(Map.of("status", StatusCommon.DELETED.name()))
+            .outcome(AuditOutcome.SUCCESS)
+            .build());
   }
 
   private static String normalizeOrDefault(String value, String defaultValue) {

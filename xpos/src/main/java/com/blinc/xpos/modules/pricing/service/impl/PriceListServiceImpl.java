@@ -1,5 +1,10 @@
 package com.blinc.xpos.modules.pricing.service.impl;
 
+import com.blinc.xpos.common.audit.AuditAction;
+import com.blinc.xpos.common.audit.AuditEventCommand;
+import com.blinc.xpos.common.audit.AuditModule;
+import com.blinc.xpos.common.audit.AuditOutcome;
+import com.blinc.xpos.common.audit.EnterpriseAuditService;
 import com.blinc.xpos.common.error.NotFoundException;
 import com.blinc.xpos.modules.organization.domain.Branch;
 import com.blinc.xpos.modules.organization.domain.Org;
@@ -10,6 +15,7 @@ import com.blinc.xpos.modules.pricing.repository.PriceListRepository;
 import com.blinc.xpos.modules.pricing.service.PriceListService;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
@@ -23,16 +29,19 @@ public class PriceListServiceImpl implements PriceListService {
   private final PriceListRepository priceListRepository;
   private final OrgService orgService;
   private final BranchService branchService;
+  private final EnterpriseAuditService auditService;
   private final Clock clock;
 
   public PriceListServiceImpl(
       PriceListRepository priceListRepository,
       OrgService orgService,
       BranchService branchService,
+      EnterpriseAuditService auditService,
       Clock clock) {
     this.priceListRepository = Objects.requireNonNull(priceListRepository, "priceListRepository");
     this.orgService = Objects.requireNonNull(orgService, "orgService");
     this.branchService = Objects.requireNonNull(branchService, "branchService");
+    this.auditService = Objects.requireNonNull(auditService, "auditService");
     this.clock = Objects.requireNonNull(clock, "clock");
   }
 
@@ -52,7 +61,30 @@ public class PriceListServiceImpl implements PriceListService {
     Instant now = Instant.now(clock);
     list.setCreatedAt(now);
     list.setUpdatedAt(now);
-    return priceListRepository.save(list);
+    PriceList saved = priceListRepository.save(list);
+    auditService.record(
+        AuditEventCommand.builder()
+            .orgId(orgId)
+            .branchId(branchId)
+            .action(AuditAction.CREATE)
+            .module(AuditModule.PRICING)
+            .entityType("PRICE_LIST")
+            .entityId(saved.getId())
+            .resourceDisplayName(saved.getName())
+            .description("Created price list " + saved.getName())
+            .afterState(
+                Map.of(
+                    "name",
+                    saved.getName(),
+                    "channel",
+                    saved.getChannel() != null ? saved.getChannel() : "",
+                    "priority",
+                    saved.getPriority(),
+                    "active",
+                    Boolean.TRUE.equals(saved.getActive())))
+            .outcome(AuditOutcome.SUCCESS)
+            .build());
+    return saved;
   }
 
   @Override
@@ -81,21 +113,69 @@ public class PriceListServiceImpl implements PriceListService {
       int priority,
       boolean active) {
     PriceList list = require(orgId, priceListId);
+    Map<String, Object> before =
+        Map.of(
+            "name",
+            list.getName(),
+            "channel",
+            list.getChannel() != null ? list.getChannel() : "",
+            "priority",
+            list.getPriority(),
+            "active",
+            Boolean.TRUE.equals(list.getActive()));
     list.setBranch(branchId != null ? branchService.require(orgId, branchId) : null);
     list.setChannel(channel);
     list.setName(name);
     list.setPriority(priority);
     list.setActive(active);
     list.setUpdatedAt(Instant.now(clock));
-    return priceListRepository.save(list);
+    PriceList saved = priceListRepository.save(list);
+    auditService.record(
+        AuditEventCommand.builder()
+            .orgId(orgId)
+            .branchId(branchId)
+            .action(AuditAction.UPDATE)
+            .module(AuditModule.PRICING)
+            .entityType("PRICE_LIST")
+            .entityId(saved.getId())
+            .resourceDisplayName(saved.getName())
+            .description("Updated price list " + saved.getName())
+            .beforeState(before)
+            .afterState(
+                Map.of(
+                    "name",
+                    saved.getName(),
+                    "channel",
+                    saved.getChannel() != null ? saved.getChannel() : "",
+                    "priority",
+                    saved.getPriority(),
+                    "active",
+                    Boolean.TRUE.equals(saved.getActive())))
+            .outcome(AuditOutcome.SUCCESS)
+            .build());
+    return saved;
   }
 
   @Override
   @Transactional
   public void delete(UUID orgId, UUID priceListId) {
     PriceList list = require(orgId, priceListId);
+    boolean prevActive = Boolean.TRUE.equals(list.getActive());
     list.setActive(false);
     list.setUpdatedAt(Instant.now(clock));
     priceListRepository.save(list);
+    auditService.record(
+        AuditEventCommand.builder()
+            .orgId(orgId)
+            .action(AuditAction.DELETE)
+            .module(AuditModule.PRICING)
+            .entityType("PRICE_LIST")
+            .entityId(list.getId())
+            .resourceDisplayName(list.getName())
+            .description("Deactivated price list " + list.getName())
+            .beforeState(Map.of("active", prevActive))
+            .afterState(Map.of("active", false))
+            .outcome(AuditOutcome.SUCCESS)
+            .build());
   }
 }

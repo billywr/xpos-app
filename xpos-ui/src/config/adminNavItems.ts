@@ -18,6 +18,7 @@ import {
   Receipt,
   ScanBarcode,
   Settings,
+  ShieldCheck,
   ShoppingCart,
   Smartphone,
   TrendingUp,
@@ -80,6 +81,7 @@ export const ADMIN_NAV_ITEMS: AdminNavItemConfig[] = [
   navItem("/admin/manual-stock-sheet", "Manual stock sheet", NotebookPen, "Inventory"),
   navItem("/admin/revenue", "Revenue & P&L", TrendingUp, "Reports"),
   navItem("/admin/analytics", "Analytics", BarChart3, "Reports"),
+  navItem("/admin/audit-trail", "Audit trail", ShieldCheck, "Audit", true, true),
   navItem("/admin/barcode-scanner", "Barcode scanner", ScanBarcode, "Settings"),
   navItem("/admin/settings", "Settings", Settings, "Settings", true, false),
 ];
@@ -91,6 +93,7 @@ export const ADMIN_GROUP_ORDER = [
   "Inventory",
   "Sales",
   "Reports",
+  "Audit",
   "Settings",
   "Other",
 ];

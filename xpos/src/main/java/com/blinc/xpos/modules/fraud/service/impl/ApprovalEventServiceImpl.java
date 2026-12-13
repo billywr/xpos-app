@@ -1,5 +1,10 @@
 package com.blinc.xpos.modules.fraud.service.impl;
 
+import com.blinc.xpos.common.audit.AuditAction;
+import com.blinc.xpos.common.audit.AuditEventCommand;
+import com.blinc.xpos.common.audit.AuditModule;
+import com.blinc.xpos.common.audit.AuditOutcome;
+import com.blinc.xpos.common.audit.EnterpriseAuditService;
 import com.blinc.xpos.common.constants.enums.ApprovalType;
 import com.blinc.xpos.common.error.NotFoundException;
 import com.blinc.xpos.modules.fraud.domain.ApprovalEvent;
@@ -13,6 +18,7 @@ import com.blinc.xpos.modules.organization.service.OrgService;
 import com.blinc.xpos.modules.organization.service.StaffUserService;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
@@ -28,6 +34,7 @@ public class ApprovalEventServiceImpl implements ApprovalEventService {
   private final BranchService branchService;
   private final StaffUserService staffUserService;
   private final ReasonCodeService reasonCodeService;
+  private final EnterpriseAuditService auditService;
   private final Clock clock;
 
   public ApprovalEventServiceImpl(
@@ -36,12 +43,14 @@ public class ApprovalEventServiceImpl implements ApprovalEventService {
       BranchService branchService,
       StaffUserService staffUserService,
       ReasonCodeService reasonCodeService,
+      EnterpriseAuditService auditService,
       Clock clock) {
     this.approvalEventRepository = Objects.requireNonNull(approvalEventRepository);
     this.orgService = Objects.requireNonNull(orgService);
     this.branchService = Objects.requireNonNull(branchService);
     this.staffUserService = Objects.requireNonNull(staffUserService);
     this.reasonCodeService = Objects.requireNonNull(reasonCodeService);
+    this.auditService = Objects.requireNonNull(auditService);
     this.clock = Objects.requireNonNull(clock);
   }
 
@@ -71,7 +80,34 @@ public class ApprovalEventServiceImpl implements ApprovalEventService {
     entity.setTargetEntityId(targetEntityId);
     entity.setReasonCode(reasonCode);
     entity.setApprovedAt(Instant.now(clock));
-    return approvalEventRepository.save(entity);
+    ApprovalEvent saved = approvalEventRepository.save(entity);
+    auditService.record(
+        AuditEventCommand.builder()
+            .orgId(orgId)
+            .branchId(branchId)
+            .actorStaffUserId(approvedByStaffUserId)
+            .action(AuditAction.APPROVE)
+            .module(AuditModule.FRAUD)
+            .entityType(saved.getTargetEntityType())
+            .entityId(saved.getTargetEntityId())
+            .resourceDisplayName(approvalType != null ? approvalType.name() : "APPROVAL")
+            .description(
+                "Approved "
+                    + (approvalType != null ? approvalType.name() : "action")
+                    + " requested by "
+                    + requestedBy.getUsername())
+            .afterState(
+                Map.of(
+                    "approvalType",
+                    approvalType != null ? approvalType.name() : "",
+                    "approvedBy",
+                    approvedBy.getUsername(),
+                    "requestedBy",
+                    requestedBy.getUsername()))
+            .outcome(AuditOutcome.SUCCESS)
+            .tamperVault(true)
+            .build());
+    return saved;
   }
 
   @Override

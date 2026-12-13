@@ -1,5 +1,6 @@
 package com.blinc.xpos.common.error;
 
+import com.blinc.xpos.common.audit.AuditFailureHelper;
 import com.blinc.xpos.common.web.filter.RequestIdFilter;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;
@@ -10,6 +11,7 @@ import java.util.List;
 import java.util.Objects;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
@@ -43,10 +45,17 @@ public class GlobalExceptionHandler {
 
   private final Clock clock;
   private final DatabaseErrorTranslator databaseErrorTranslator;
+  private final AuditFailureHelper auditFailureHelper;
 
   public GlobalExceptionHandler(Clock clock) {
+    this(clock, null);
+  }
+
+  @Autowired
+  public GlobalExceptionHandler(Clock clock, AuditFailureHelper auditFailureHelper) {
     this.clock = Objects.requireNonNull(clock, "clock");
     this.databaseErrorTranslator = new DatabaseErrorTranslator(new ConstraintMessageCatalog());
+    this.auditFailureHelper = auditFailureHelper;
   }
 
   @ExceptionHandler(MethodArgumentNotValidException.class)
@@ -266,6 +275,9 @@ public class GlobalExceptionHandler {
       String message,
       HttpServletRequest request,
       List<ApiErrorDetail> details) {
+    if (auditFailureHelper != null) {
+      auditFailureHelper.recordHttpFailure(request, status, code, message);
+    }
     String requestId = (String) request.getAttribute(RequestIdFilter.REQUEST_ID_ATTRIBUTE);
     ApiError body =
         new ApiError(

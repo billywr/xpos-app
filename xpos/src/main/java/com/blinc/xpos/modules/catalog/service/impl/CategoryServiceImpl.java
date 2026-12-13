@@ -1,5 +1,10 @@
 package com.blinc.xpos.modules.catalog.service.impl;
 
+import com.blinc.xpos.common.audit.AuditAction;
+import com.blinc.xpos.common.audit.AuditEventCommand;
+import com.blinc.xpos.common.audit.AuditModule;
+import com.blinc.xpos.common.audit.AuditOutcome;
+import com.blinc.xpos.common.audit.EnterpriseAuditService;
 import com.blinc.xpos.common.error.ConflictException;
 import com.blinc.xpos.common.error.NotFoundException;
 import com.blinc.xpos.modules.catalog.domain.Category;
@@ -9,6 +14,7 @@ import com.blinc.xpos.modules.catalog.service.CategoryService;
 import com.blinc.xpos.modules.organization.service.OrgService;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
@@ -22,16 +28,19 @@ public class CategoryServiceImpl implements CategoryService {
   private final CategoryRepository categoryRepository;
   private final ItemRepository itemRepository;
   private final OrgService orgService;
+  private final EnterpriseAuditService auditService;
   private final Clock clock;
 
   public CategoryServiceImpl(
       CategoryRepository categoryRepository,
       ItemRepository itemRepository,
       OrgService orgService,
+      EnterpriseAuditService auditService,
       Clock clock) {
     this.categoryRepository = Objects.requireNonNull(categoryRepository, "categoryRepository");
     this.itemRepository = Objects.requireNonNull(itemRepository, "itemRepository");
     this.orgService = Objects.requireNonNull(orgService, "orgService");
+    this.auditService = Objects.requireNonNull(auditService, "auditService");
     this.clock = Objects.requireNonNull(clock, "clock");
   }
 
@@ -49,7 +58,25 @@ public class CategoryServiceImpl implements CategoryService {
     Instant now = Instant.now(clock);
     category.setCreatedAt(now);
     category.setUpdatedAt(now);
-    return categoryRepository.save(category);
+    Category saved = categoryRepository.save(category);
+    auditService.record(
+        AuditEventCommand.builder()
+            .orgId(orgId)
+            .action(AuditAction.CREATE)
+            .module(AuditModule.CATALOG)
+            .entityType("CATEGORY")
+            .entityId(saved.getId())
+            .resourceDisplayName(saved.getName())
+            .description("Created category " + saved.getName())
+            .afterState(
+                Map.of(
+                    "name",
+                    saved.getName(),
+                    "type",
+                    saved.getType() != null ? saved.getType() : ""))
+            .outcome(AuditOutcome.SUCCESS)
+            .build());
+    return saved;
   }
 
   @Override
@@ -71,6 +98,12 @@ public class CategoryServiceImpl implements CategoryService {
   @Transactional
   public Category update(UUID orgId, UUID categoryId, UUID parentId, String name, String type) {
     Category category = require(orgId, categoryId);
+    Map<String, Object> before =
+        Map.of(
+            "name",
+            category.getName(),
+            "type",
+            category.getType() != null ? category.getType() : "");
     if (parentId != null) {
       category.setParent(require(orgId, parentId));
     } else {
@@ -79,7 +112,26 @@ public class CategoryServiceImpl implements CategoryService {
     category.setName(name);
     category.setType(type);
     category.setUpdatedAt(Instant.now(clock));
-    return categoryRepository.save(category);
+    Category saved = categoryRepository.save(category);
+    auditService.record(
+        AuditEventCommand.builder()
+            .orgId(orgId)
+            .action(AuditAction.UPDATE)
+            .module(AuditModule.CATALOG)
+            .entityType("CATEGORY")
+            .entityId(saved.getId())
+            .resourceDisplayName(saved.getName())
+            .description("Updated category " + saved.getName())
+            .beforeState(before)
+            .afterState(
+                Map.of(
+                    "name",
+                    saved.getName(),
+                    "type",
+                    saved.getType() != null ? saved.getType() : ""))
+            .outcome(AuditOutcome.SUCCESS)
+            .build());
+    return saved;
   }
 
   @Override
@@ -96,5 +148,22 @@ public class CategoryServiceImpl implements CategoryService {
           "Cannot delete category: it has subcategories. Delete subcategories first.");
     }
     categoryRepository.delete(category);
+    auditService.record(
+        AuditEventCommand.builder()
+            .orgId(orgId)
+            .action(AuditAction.DELETE)
+            .module(AuditModule.CATALOG)
+            .entityType("CATEGORY")
+            .entityId(category.getId())
+            .resourceDisplayName(category.getName())
+            .description("Deleted category " + category.getName())
+            .beforeState(
+                Map.of(
+                    "name",
+                    category.getName(),
+                    "type",
+                    category.getType() != null ? category.getType() : ""))
+            .outcome(AuditOutcome.SUCCESS)
+            .build());
   }
 }

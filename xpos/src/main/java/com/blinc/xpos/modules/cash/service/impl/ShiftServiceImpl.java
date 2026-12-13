@@ -1,5 +1,10 @@
 package com.blinc.xpos.modules.cash.service.impl;
 
+import com.blinc.xpos.common.audit.AuditAction;
+import com.blinc.xpos.common.audit.AuditEventCommand;
+import com.blinc.xpos.common.audit.AuditModule;
+import com.blinc.xpos.common.audit.AuditOutcome;
+import com.blinc.xpos.common.audit.EnterpriseAuditService;
 import com.blinc.xpos.common.constants.enums.ShiftStatus;
 import com.blinc.xpos.common.error.NotFoundException;
 import com.blinc.xpos.modules.cash.domain.Shift;
@@ -16,6 +21,7 @@ import com.blinc.xpos.modules.organization.service.TerminalService;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -33,6 +39,7 @@ public class ShiftServiceImpl implements ShiftService {
   private final StaffUserService staffUserService;
   private final ReasonCodeRepository reasonCodeRepository;
   private final ShiftExpectedCashService shiftExpectedCashService;
+  private final EnterpriseAuditService auditService;
   private final Clock clock;
 
   public ShiftServiceImpl(
@@ -42,6 +49,7 @@ public class ShiftServiceImpl implements ShiftService {
       StaffUserService staffUserService,
       ReasonCodeRepository reasonCodeRepository,
       ShiftExpectedCashService shiftExpectedCashService,
+      EnterpriseAuditService auditService,
       Clock clock) {
     this.shiftRepository = Objects.requireNonNull(shiftRepository, "shiftRepository");
     this.branchService = Objects.requireNonNull(branchService, "branchService");
@@ -51,6 +59,7 @@ public class ShiftServiceImpl implements ShiftService {
         Objects.requireNonNull(reasonCodeRepository, "reasonCodeRepository");
     this.shiftExpectedCashService =
         Objects.requireNonNull(shiftExpectedCashService, "shiftExpectedCashService");
+    this.auditService = Objects.requireNonNull(auditService, "auditService");
     this.clock = Objects.requireNonNull(clock, "clock");
   }
 
@@ -82,7 +91,29 @@ public class ShiftServiceImpl implements ShiftService {
         openingFloatAmount != null && openingFloatAmount.compareTo(BigDecimal.ZERO) >= 0
             ? openingFloatAmount
             : BigDecimal.ZERO);
-    return shiftRepository.save(shift);
+    Shift saved = shiftRepository.save(shift);
+    auditService.record(
+        AuditEventCommand.builder()
+            .orgId(orgId)
+            .branchId(branchId)
+            .terminalId(terminalId)
+            .actorStaffUserId(staffUserId)
+            .action(AuditAction.OPEN)
+            .module(AuditModule.CASH)
+            .entityType("SHIFT")
+            .entityId(saved.getId())
+            .resourceDisplayName("Shift " + terminal.getTerminalCode())
+            .description("Opened shift on terminal " + terminal.getTerminalCode())
+            .afterState(
+                Map.of(
+                    "status",
+                    saved.getStatus().name(),
+                    "openingFloatAmount",
+                    saved.getOpeningFloatAmount()))
+            .outcome(AuditOutcome.SUCCESS)
+            .tamperVault(true)
+            .build());
+    return saved;
   }
 
   @Override
@@ -119,7 +150,34 @@ public class ShiftServiceImpl implements ShiftService {
     } else {
       shift.setClosedByManager(null);
     }
-    return shiftRepository.save(shift);
+    Shift saved = shiftRepository.save(shift);
+    auditService.record(
+        AuditEventCommand.builder()
+            .orgId(orgId)
+            .branchId(saved.getBranch().getId())
+            .terminalId(saved.getTerminal().getId())
+            .actorStaffUserId(closedByManagerId)
+            .action(AuditAction.CLOSE)
+            .module(AuditModule.CASH)
+            .entityType("SHIFT")
+            .entityId(saved.getId())
+            .resourceDisplayName("Shift " + saved.getTerminal().getTerminalCode())
+            .description("Closed shift on terminal " + saved.getTerminal().getTerminalCode())
+            .beforeState(Map.of("status", ShiftStatus.OPEN.name()))
+            .afterState(
+                Map.of(
+                    "status",
+                    saved.getStatus().name(),
+                    "closingCountedAmount",
+                    closingCountedAmount != null ? closingCountedAmount : BigDecimal.ZERO,
+                    "expectedCashAmount",
+                    expectedCashAmount != null ? expectedCashAmount : BigDecimal.ZERO,
+                    "varianceAmount",
+                    varianceAmount != null ? varianceAmount : BigDecimal.ZERO))
+            .outcome(AuditOutcome.SUCCESS)
+            .tamperVault(true)
+            .build());
+    return saved;
   }
 
   @Override

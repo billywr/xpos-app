@@ -1,5 +1,10 @@
 package com.blinc.xpos.api.v1.operator;
 
+import com.blinc.xpos.common.audit.AuditAction;
+import com.blinc.xpos.common.audit.AuditEventCommand;
+import com.blinc.xpos.common.audit.AuditModule;
+import com.blinc.xpos.common.audit.AuditOutcome;
+import com.blinc.xpos.common.audit.EnterpriseAuditService;
 import com.blinc.xpos.common.security.CurrentPrincipalResolver;
 import com.blinc.xpos.modules.organization.domain.Branch;
 import com.blinc.xpos.modules.organization.service.BranchService;
@@ -9,6 +14,7 @@ import java.io.ByteArrayOutputStream;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import org.springframework.format.annotation.DateTimeFormat;
@@ -29,17 +35,20 @@ public class BiReportOperatorController {
   private final StaffAuthorizationService staffAuthorizationService;
   private final BranchService branchService;
   private final CurrentPrincipalResolver principalResolver;
+  private final EnterpriseAuditService auditService;
 
   public BiReportOperatorController(
       BiReportService biReportService,
       StaffAuthorizationService staffAuthorizationService,
       BranchService branchService,
-      CurrentPrincipalResolver principalResolver) {
+      CurrentPrincipalResolver principalResolver,
+      EnterpriseAuditService auditService) {
     this.biReportService = Objects.requireNonNull(biReportService, "biReportService");
     this.staffAuthorizationService =
         Objects.requireNonNull(staffAuthorizationService, "staffAuthorizationService");
     this.branchService = Objects.requireNonNull(branchService, "branchService");
     this.principalResolver = Objects.requireNonNull(principalResolver, "principalResolver");
+    this.auditService = Objects.requireNonNull(auditService, "auditService");
   }
 
   @GetMapping(value = "/bi-pdf", produces = MediaType.APPLICATION_PDF_VALUE)
@@ -65,6 +74,19 @@ public class BiReportOperatorController {
     biReportService.generateStakeholderReport(orgId, branchId, from, to, baos);
 
     String filename = "xpos-bi-report-" + from + "-to-" + to + ".pdf";
+    auditService.record(
+        AuditEventCommand.builder()
+            .orgId(orgId)
+            .branchId(branchId)
+            .action(AuditAction.EXPORT)
+            .module(AuditModule.REPORTING)
+            .entityType("BI_REPORT")
+            .entityId(branchId)
+            .resourceDisplayName(filename)
+            .description("Exported BI stakeholder PDF report for " + branch.getName())
+            .metadata(Map.of("from", from.toString(), "to", to.toString()))
+            .outcome(AuditOutcome.SUCCESS)
+            .build());
     return ResponseEntity.ok()
         .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + filename + "\"")
         .contentType(MediaType.APPLICATION_PDF)

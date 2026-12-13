@@ -3,6 +3,7 @@ package com.blinc.xpos.modules.organization.repository;
 import com.blinc.xpos.common.constants.enums.StatusCommon;
 import com.blinc.xpos.modules.organization.domain.StaffUser;
 import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
@@ -51,4 +52,18 @@ public interface StaffUserRepository extends JpaRepository<StaffUser, UUID> {
       @Param("orgId") UUID orgId,
       @Param("statuses") Collection<StatusCommon> statuses,
       Pageable pageable);
+
+  @Query(
+      """
+      select s from StaffUser s
+      where s.org.id = :orgId and lower(s.username) = lower(:username)
+      """)
+  Optional<StaffUser> findByOrgIdAndUsernameIgnoreCase(
+      @Param("orgId") UUID orgId, @Param("username") String username);
+
+  @Query("""
+      select s from StaffUser s
+      where s.iamUserId = :iamUserId
+      """)
+  List<StaffUser> findAllByIamUserId(@Param("iamUserId") String iamUserId);
 }

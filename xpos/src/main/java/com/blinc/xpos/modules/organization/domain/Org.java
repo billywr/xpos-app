@@ -43,4 +43,12 @@ public class Org {
   /** When true, operators see Pay by M-Pesa STK in the payment modal. Default false. */
   @Column(name = "mpesa_stk_operator_enabled", nullable = false)
   private boolean mpesaStkOperatorEnabled = false;
+
+  /** When true, the Audit Trail menu and API are enabled for this organization. */
+  @Column(name = "audit_trail_enabled", nullable = false)
+  private boolean auditTrailEnabled = true;
+
+  /** Retention period in days for audit_log entries. */
+  @Column(name = "audit_retention_days", nullable = false)
+  private int auditRetentionDays = 365;
 }

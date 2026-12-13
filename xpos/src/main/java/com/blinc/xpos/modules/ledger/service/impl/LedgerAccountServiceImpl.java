@@ -1,5 +1,10 @@
 package com.blinc.xpos.modules.ledger.service.impl;
 
+import com.blinc.xpos.common.audit.AuditAction;
+import com.blinc.xpos.common.audit.AuditEventCommand;
+import com.blinc.xpos.common.audit.AuditModule;
+import com.blinc.xpos.common.audit.AuditOutcome;
+import com.blinc.xpos.common.audit.EnterpriseAuditService;
 import com.blinc.xpos.common.constants.enums.LedgerAccountType;
 import com.blinc.xpos.common.error.NotFoundException;
 import com.blinc.xpos.modules.ledger.domain.LedgerAccount;
@@ -8,6 +13,7 @@ import com.blinc.xpos.modules.ledger.service.LedgerAccountService;
 import com.blinc.xpos.modules.organization.service.OrgService;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
@@ -20,12 +26,17 @@ public class LedgerAccountServiceImpl implements LedgerAccountService {
 
   private final LedgerAccountRepository ledgerAccountRepository;
   private final OrgService orgService;
+  private final EnterpriseAuditService auditService;
   private final Clock clock;
 
   public LedgerAccountServiceImpl(
-      LedgerAccountRepository ledgerAccountRepository, OrgService orgService, Clock clock) {
+      LedgerAccountRepository ledgerAccountRepository,
+      OrgService orgService,
+      EnterpriseAuditService auditService,
+      Clock clock) {
     this.ledgerAccountRepository = Objects.requireNonNull(ledgerAccountRepository);
     this.orgService = Objects.requireNonNull(orgService);
+    this.auditService = Objects.requireNonNull(auditService);
     this.clock = Objects.requireNonNull(clock);
   }
 
@@ -43,7 +54,27 @@ public class LedgerAccountServiceImpl implements LedgerAccountService {
     account.setAccountType(accountType);
     account.setActive(true);
     account.setCreatedAt(Instant.now(clock));
-    return ledgerAccountRepository.save(account);
+    LedgerAccount saved = ledgerAccountRepository.save(account);
+    auditService.record(
+        AuditEventCommand.builder()
+            .orgId(orgId)
+            .action(AuditAction.CREATE)
+            .module(AuditModule.LEDGER)
+            .entityType("LEDGER_ACCOUNT")
+            .entityId(saved.getId())
+            .resourceDisplayName(saved.getCode() + " - " + saved.getName())
+            .description("Created ledger account " + saved.getCode() + " (" + saved.getName() + ")")
+            .afterState(
+                Map.of(
+                    "code",
+                    saved.getCode(),
+                    "name",
+                    saved.getName(),
+                    "accountType",
+                    saved.getAccountType() != null ? saved.getAccountType().name() : ""))
+            .outcome(AuditOutcome.SUCCESS)
+            .build());
+    return saved;
   }
 
   @Override

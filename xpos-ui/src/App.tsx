@@ -57,6 +57,7 @@ import { StockCountSessionDetailAdminPage } from "@/features/admin/StockCountSes
 import { StandardStockCountAdminPage } from "@/features/admin/StandardStockCountAdminPage";
 import { DebtsAndExpensesAdminPage } from "@/features/admin/DebtsAndExpensesAdminPage";
 import { AdminSettingsPage } from "@/features/admin/AdminSettingsPage";
+import { AuditTrailPage } from "@/features/admin/AuditTrailPage";
 import { BarcodeScannerPage } from "@/features/admin/BarcodeScannerPage";
 import { MenuOrderPage } from "@/features/operator/MenuOrderPage";
 import { OperatorDashboard } from "@/features/operator/OperatorDashboard";
@@ -155,6 +156,7 @@ function App() {
           />
           <Route path="revenue" element={<RevenueDashboardPage />} />
           <Route path="analytics" element={<AnalyticsPage />} />
+          <Route path="audit-trail" element={<AuditTrailPage />} />
           <Route path="barcode-scanner" element={<BarcodeScannerPage />} />
           <Route path="settings" element={<AdminSettingsPage />} />
         </Route>

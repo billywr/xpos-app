@@ -1,5 +1,10 @@
 package com.blinc.xpos.modules.compliance.service.impl;
 
+import com.blinc.xpos.common.audit.AuditAction;
+import com.blinc.xpos.common.audit.AuditEventCommand;
+import com.blinc.xpos.common.audit.AuditModule;
+import com.blinc.xpos.common.audit.AuditOutcome;
+import com.blinc.xpos.common.audit.EnterpriseAuditService;
 import com.blinc.xpos.common.error.NotFoundException;
 import com.blinc.xpos.modules.compliance.domain.TaxAgencyConfig;
 import com.blinc.xpos.modules.compliance.repository.TaxAgencyConfigRepository;
@@ -9,6 +14,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
@@ -21,12 +27,17 @@ public class TaxAgencyConfigServiceImpl implements TaxAgencyConfigService {
 
   private final TaxAgencyConfigRepository taxAgencyConfigRepository;
   private final OrgService orgService;
+  private final EnterpriseAuditService auditService;
   private final Clock clock;
 
   public TaxAgencyConfigServiceImpl(
-      TaxAgencyConfigRepository taxAgencyConfigRepository, OrgService orgService, Clock clock) {
+      TaxAgencyConfigRepository taxAgencyConfigRepository,
+      OrgService orgService,
+      EnterpriseAuditService auditService,
+      Clock clock) {
     this.taxAgencyConfigRepository = Objects.requireNonNull(taxAgencyConfigRepository);
     this.orgService = Objects.requireNonNull(orgService);
+    this.auditService = Objects.requireNonNull(auditService);
     this.clock = Objects.requireNonNull(clock);
   }
 
@@ -50,7 +61,27 @@ public class TaxAgencyConfigServiceImpl implements TaxAgencyConfigService {
     entity.setEtimsMappingJson(etimsMappingJson);
     entity.setCreatedAt(now);
     entity.setUpdatedAt(now);
-    return taxAgencyConfigRepository.save(entity);
+    TaxAgencyConfig saved = taxAgencyConfigRepository.save(entity);
+    auditService.record(
+        AuditEventCommand.builder()
+            .orgId(orgId)
+            .action(AuditAction.CREATE)
+            .module(AuditModule.COMPLIANCE)
+            .entityType("TAX_AGENCY_CONFIG")
+            .entityId(saved.getId())
+            .resourceDisplayName(saved.getName())
+            .description("Created tax agency configuration " + saved.getName())
+            .afterState(
+                Map.of(
+                    "name",
+                    saved.getName(),
+                    "vatStandardRate",
+                    saved.getVatStandardRate(),
+                    "supportsEtims",
+                    Boolean.TRUE.equals(saved.getSupportsEtims())))
+            .outcome(AuditOutcome.SUCCESS)
+            .build());
+    return saved;
   }
 
   @Override
