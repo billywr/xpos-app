@@ -14,6 +14,8 @@ export { DateInput } from "./DateInput";
 export type { DateInputProps } from "./DateInput";
 export { FormLabel } from "./FormLabel";
 export { PageTransition } from "./PageTransition";
+export { LoadingIndicator } from "./LoadingIndicator";
+export type { LoadingIndicatorProps } from "./LoadingIndicator";
 export { PageLoadingShell } from "./PageLoadingShell";
 export type { PageLoadingShellProps } from "./PageLoadingShell";
 export type { FormLabelProps } from "./FormLabel";

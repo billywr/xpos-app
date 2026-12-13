@@ -1,7 +1,12 @@
 import { useState, useMemo, useEffect, useCallback } from "react";
 import { NavLink, useLocation } from "react-router-dom";
+import { useQueryClient } from "@tanstack/react-query";
 import { PageTransition } from "@/components/ui/PageTransition";
 import { ChevronDown, ChevronRight, Menu, PanelLeftClose, PanelLeftOpen, X } from "lucide-react";
+import { useAppSelector } from "@/hooks/useAppSelector";
+import { selectToken } from "@/store/selectors/authSelectors";
+import { selectOrgId, selectBranchId } from "@/store/selectors/orgContextSelectors";
+import { prefetchRouteData } from "@/utils/prefetchRouteData";
 import { useSidebarCollapsed } from "@/hooks/useSidebarCollapsed";
 import { useNavVisibilityContext } from "@/contexts/NavVisibilityContext";
 import { isNavItemVisible } from "@/hooks/useAdminNavVisibility";
@@ -28,6 +33,17 @@ export function AdminLayout() {
   const { adminVisibility: visibilityState, getAdminLabel, isReady } = useNavVisibilityContext();
   const location = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const queryClient = useQueryClient();
+  const token = useAppSelector(selectToken);
+  const orgId = useAppSelector(selectOrgId);
+  const branchId = useAppSelector(selectBranchId);
+
+  const handlePrefetch = useCallback(
+    (path: string) => {
+      prefetchRouteData(queryClient, path, token, orgId, branchId);
+    },
+    [queryClient, token, orgId, branchId]
+  );
 
   const visibleNavItems = useMemo(
     () =>
@@ -139,6 +155,8 @@ export function AdminLayout() {
                       to={to}
                       end={end}
                       title={displayLabel}
+                      onMouseEnter={() => handlePrefetch(to)}
+                      onFocus={() => handlePrefetch(to)}
                       onClick={isMobile ? closeMobile : undefined}
                       className={({ isActive }) =>
                         `flex items-center gap-3 rounded-lg py-2.5 text-sm font-medium transition ${

@@ -9,7 +9,7 @@ export function useActiveOrgs() {
   const token = useAppSelector(selectToken);
 
   const query = useQuery({
-    queryKey: ["orgs-header", token],
+    queryKey: ["orgs"],
     queryFn: () => fetchOrgs(token, { size: 200 }),
     enabled: Boolean(token),
   });

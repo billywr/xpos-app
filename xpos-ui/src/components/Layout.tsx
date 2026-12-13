@@ -1,7 +1,8 @@
-import { useEffect, useLayoutEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState, useCallback } from "react";
 import { Link, NavLink, useNavigate, useLocation } from "react-router-dom";
+import { useQueryClient } from "@tanstack/react-query";
 import { PageTransition } from "@/components/ui/PageTransition";
-import { Store, LayoutDashboard, LogOut, Sun, Moon, Menu, X, Server } from "lucide-react";
+import { Store, LogOut, Sun, Moon, Menu, X, Server } from "lucide-react";
 import { ServerConfigModal } from "@/components/ServerConfigModal";
 import { ContextSelectDropdowns } from "@/components/ContextSelectDropdowns";
 import { useAppSelector } from "@/hooks/useAppSelector";
@@ -9,6 +10,8 @@ import { useAppDispatch } from "@/hooks/useAppDispatch";
 import { clearCredentials } from "@/store/slices/authSlice";
 import { clearContext } from "@/store/slices/orgContextSlice";
 import { selectToken, selectIamUserId, selectUsername, selectIsAdmin, selectIsOperator } from "@/store/selectors/authSelectors";
+import { selectOrgId, selectBranchId } from "@/store/selectors/orgContextSelectors";
+import { prefetchRouteData } from "@/utils/prefetchRouteData";
 import { useIdleLogout } from "@/hooks/useIdleLogout";
 import { useTokenRefresh } from "@/hooks/useTokenRefresh";
 import { useTheme } from "@/contexts/ThemeContext";
@@ -26,7 +29,6 @@ import { clearPersistedQueryCache } from "@/sync/queryPersister";
 import { useActiveOrgs } from "@/hooks/useActiveOrgs";
 
 const HEADER_NAV_LINKS = [
-  { to: "/", label: "Home", end: true },
   { to: "/admin", label: "Admin" },
   { to: "/operator", label: "Operator" },
   { to: "/operator/menu-order", label: "POS" },
@@ -42,6 +44,9 @@ export function Layout() {
   const username = useAppSelector(selectUsername);
   const isAdmin = useAppSelector(selectIsAdmin);
   const isOperator = useAppSelector(selectIsOperator);
+  const orgId = useAppSelector(selectOrgId);
+  const branchId = useAppSelector(selectBranchId);
+  const queryClient = useQueryClient();
   const { theme, toggleTheme } = useTheme();
   const navVisibility = useNavVisibilityContextOrNull();
   const isNavReady = navVisibility?.isReady ?? true;
@@ -116,6 +121,16 @@ export function Layout() {
     return isHeaderNavItemVisible(item.to, true, headerVisibility);
   });
 
+  const homeDestination =
+    isAdmin && !isOperator ? "/admin" : isOperator && !isAdmin ? "/operator" : "/";
+
+  const handlePrefetch = useCallback(
+    (path: string) => {
+      prefetchRouteData(queryClient, path, token, orgId, branchId);
+    },
+    [queryClient, token, orgId, branchId]
+  );
+
   const isOperatorRoute = location.pathname.startsWith("/operator");
 
   return (
@@ -129,7 +144,9 @@ export function Layout() {
           <div className="flex h-14 items-center justify-between">
             <div className="flex items-center gap-2">
               <Link
-                to="/"
+                to={homeDestination}
+                onMouseEnter={() => handlePrefetch(homeDestination)}
+                onFocus={() => handlePrefetch(homeDestination)}
                 className="flex items-center gap-2 font-semibold text-primary-700 dark:text-white"
               >
                 {logoUrl ? (
@@ -163,6 +180,8 @@ export function Layout() {
                     key={item.to}
                     to={item.to}
                     end={item.end}
+                    onMouseEnter={() => handlePrefetch(item.to)}
+                    onFocus={() => handlePrefetch(item.to)}
                     className={({ isActive }) => {
                       const active =
                         item.to === "/operator"
@@ -177,7 +196,6 @@ export function Layout() {
                       }`;
                     }}
                   >
-                    {item.to === "/" && <LayoutDashboard className="h-4 w-4" />}
                     {getHeaderLabel(item.to, item.label)}
                   </NavLink>
                 ))
@@ -279,7 +297,6 @@ export function Layout() {
                       }`;
                     }}
                   >
-                    {item.to === "/" && <LayoutDashboard className="h-4 w-4" />}
                     {getHeaderLabel(item.to, item.label)}
                   </NavLink>
                 ))

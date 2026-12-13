@@ -7,7 +7,7 @@ export interface TableSkeletonProps {
   columnClassName?: (colIndex: number) => string;
   /** When true, renders an inline banner with a spinner indicating live fetching. */
   withSpinner?: boolean;
-  /** Custom label when withSpinner is true. Defaults to "Loading records…". */
+  /** Custom label when withSpinner is true. Defaults to "Loading records...". */
   spinnerText?: string;
 }
 
@@ -15,8 +15,8 @@ export function TableSkeleton({
   rows = 8,
   columns,
   columnClassName,
-  withSpinner = false,
-  spinnerText = "Loading records…",
+  withSpinner = true,
+  spinnerText = "Loading records...",
 }: TableSkeletonProps) {
   return (
     <>

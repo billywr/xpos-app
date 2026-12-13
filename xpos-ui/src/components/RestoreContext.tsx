@@ -1,11 +1,12 @@
 import { useEffect, useMemo } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAppSelector } from "@/hooks/useAppSelector";
 import { useAppDispatch } from "@/hooks/useAppDispatch";
 import { setOrg, setBranch, setTerminal, clearContext } from "@/store/slices/orgContextSlice";
 import { selectToken } from "@/store/selectors/authSelectors";
 import {
   selectOrgId,
+  selectBranchId,
   selectTerminalId,
 } from "@/store/selectors/orgContextSelectors";
 import {
@@ -18,6 +19,7 @@ import { resolveOperatorContext } from "@/utils/resolveOperatorContext";
 import { useActiveOrgs } from "@/hooks/useActiveOrgs";
 import { fetchBranches } from "@/api/branches";
 import { filterNonDeletedBranches } from "@/types/org";
+import { prefetchRouteData } from "@/utils/prefetchRouteData";
 
 /**
  * On mount: if user is authenticated and has no org context:
@@ -29,8 +31,10 @@ import { filterNonDeletedBranches } from "@/types/org";
 export function RestoreContext() {
   const token = useAppSelector(selectToken);
   const orgId = useAppSelector(selectOrgId);
+  const branchId = useAppSelector(selectBranchId);
   const terminalId = useAppSelector(selectTerminalId);
   const dispatch = useAppDispatch();
+  const queryClient = useQueryClient();
   const { orgs: activeOrgs } = useActiveOrgs();
   const activeOrgIds = useMemo(
     () => new Set(activeOrgs.map((o) => o.id)),
@@ -119,6 +123,12 @@ export function RestoreContext() {
     );
     setStoredContext(resolvedContext);
   }, [resolvedContext, terminalId, dispatch]);
+
+  // Background prefetch of core catalog/dashboard queries once org context is ready
+  useEffect(() => {
+    if (!token || !orgId) return;
+    prefetchRouteData(queryClient, "/admin/items", token, orgId, branchId);
+  }, [queryClient, token, orgId, branchId]);
 
   return null;
 }

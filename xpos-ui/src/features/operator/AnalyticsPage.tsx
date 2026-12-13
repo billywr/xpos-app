@@ -22,12 +22,12 @@ import {
   RefreshCw,
   Package,
   CreditCard,
-  Loader2,
   HandCoins,
   ReceiptText,
   FileDown,
   Calendar,
 } from "lucide-react";
+import { LoadingIndicator } from "@/components/ui/LoadingIndicator";
 import { useState, useMemo, useEffect } from "react";
 import { useAppSelector } from "@/hooks/useAppSelector";
 import { selectToken } from "@/store/selectors/authSelectors";
@@ -107,14 +107,7 @@ export function AnalyticsPage() {
 
   if (!orgId) {
     return (
-      <div className="flex min-h-[50vh] items-center justify-center p-6">
-        <div className="flex flex-col items-center gap-3">
-          <Loader2 className="h-10 w-10 animate-spin text-primary-500" />
-          <p className="text-slate-500 dark:text-slate-400">
-            Loading context…
-          </p>
-        </div>
-      </div>
+      <LoadingIndicator message="Loading context..." variant="centered" size="md" />
     );
   }
 
@@ -140,8 +133,16 @@ export function AnalyticsPage() {
 
   if (isLoading && !snapshot) {
     return (
-      <div className="flex min-h-[50vh] items-center justify-center p-6">
-        <Loader2 className="h-10 w-10 animate-spin text-primary-500" />
+      <div className="min-h-0 flex-1 overflow-auto p-6">
+        <div className="mb-6">
+          <h1 className="text-xl font-bold text-slate-900 sm:text-2xl dark:text-white">
+            Analytics
+          </h1>
+          <div className="mt-3">
+            <AnalyticsOrgBranchFilter />
+          </div>
+        </div>
+        <LoadingIndicator message="Loading analytics..." variant="centered" size="md" />
       </div>
     );
   }
@@ -158,8 +159,16 @@ export function AnalyticsPage() {
 
   if (!snapshot) {
     return (
-      <div className="flex min-h-[50vh] items-center justify-center p-6">
-        <Loader2 className="h-10 w-10 animate-spin text-primary-500" />
+      <div className="min-h-0 flex-1 overflow-auto p-6">
+        <div className="mb-6">
+          <h1 className="text-xl font-bold text-slate-900 sm:text-2xl dark:text-white">
+            Analytics
+          </h1>
+          <div className="mt-3">
+            <AnalyticsOrgBranchFilter />
+          </div>
+        </div>
+        <LoadingIndicator message="Loading analytics..." variant="centered" size="md" />
       </div>
     );
   }

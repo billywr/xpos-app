@@ -12,6 +12,7 @@ import { fetchMiscExpenses } from "@/api/miscExpenses";
 import { fetchRecurringUtilities } from "@/api/recurringUtilities";
 import { AnalyticsOrgBranchFilter } from "@/components/AnalyticsOrgBranchFilter";
 import { DateInput } from "@/components/ui/DateInput";
+import { LoadingIndicator } from "@/components/ui/LoadingIndicator";
 import { getApiErrorMessage } from "@/utils/apiError";
 import { cn } from "@/utils/cn";
 import { useToast } from "@/contexts/ToastContext";
@@ -354,6 +355,7 @@ export function AdminDashboard() {
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
+          {isLoading && <LoadingIndicator message="Loading dashboard..." />}
           <AnalyticsOrgBranchFilter />
           <button
             type="button"

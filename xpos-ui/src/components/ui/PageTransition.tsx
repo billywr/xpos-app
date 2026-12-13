@@ -1,4 +1,6 @@
+import { Suspense } from "react";
 import { Outlet } from "react-router-dom";
+import { LoadingIndicator } from "@/components/ui/LoadingIndicator";
 
 /**
  * Route outlet wrapper. Intentionally no opacity crossfade here: animating
@@ -8,5 +10,9 @@ import { Outlet } from "react-router-dom";
  * + in-table skeletons instead.
  */
 export function PageTransition() {
-  return <Outlet />;
+  return (
+    <Suspense fallback={<LoadingIndicator message="Loading page..." variant="centered" size="md" />}>
+      <Outlet />
+    </Suspense>
+  );
 }
