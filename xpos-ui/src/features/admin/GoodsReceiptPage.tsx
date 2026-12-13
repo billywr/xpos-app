@@ -1507,7 +1507,7 @@ export function GoodsReceiptPage({
 
   return (
     <div className="min-h-0 flex-1 overflow-auto">
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-4">
         <PageHeader
           title="Stock"
           subtitle="Add stock at a branch. Select branch and supplier, then add items with quantities to increase inventory."
@@ -1520,6 +1520,11 @@ export function GoodsReceiptPage({
             <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white/80 px-2.5 py-1 text-xs font-medium text-slate-500 backdrop-blur-sm dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-400">
               <Loader2 className="h-3 w-3 animate-spin text-primary-500" />
               <span>Syncing…</span>
+            </span>
+          )}
+          {selectedOrgId && selectedBranchId && (
+            <span className="mr-3 inline-flex h-11 w-44 shrink-0 items-center justify-center whitespace-nowrap rounded-lg border border-primary-500/40 bg-primary-50/90 px-3 text-base font-extrabold tabular-nums text-primary-700 shadow-sm sm:text-lg dark:border-primary-500/40 dark:bg-primary-950/30 dark:text-primary-300">
+              Total {formatAmount(totalFilteredAmount)}
             </span>
           )}
           <Button
@@ -1570,50 +1575,7 @@ export function GoodsReceiptPage({
       </div>
 
       {selectedOrgId && selectedBranchId && (
-        <div className="mb-5 flex flex-col gap-6 sm:gap-7">
-          {/* Intelligence KPI Summary: Cards with 3D Shadows */}
-          <div
-            aria-label="Stock KPI summary"
-            className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4"
-          >
-            {/* Card 1: Total */}
-            <div
-              className="flex flex-col justify-between rounded-xl border border-slate-200/80 border-l-4 border-l-emerald-500 bg-white p-2.5 shadow-[0_10px_25px_-5px_rgba(0,0,0,0.1),0_8px_10px_-6px_rgba(0,0,0,0.08)] transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_20px_35px_-10px_rgba(0,0,0,0.15)] sm:p-3 dark:border-white/10 dark:border-l-emerald-500 dark:bg-slate-800/90 dark:shadow-[0_10px_30px_-5px_rgba(0,0,0,0.7),0_4px_12px_rgba(0,0,0,0.5)] dark:hover:shadow-[0_15px_40px_-5px_rgba(0,0,0,0.85)]"
-            >
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">
-                  Total
-                </span>
-                <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600 shadow-sm dark:bg-emerald-950/40 dark:text-emerald-400">
-                  <Coins className="h-3.5 w-3.5" />
-                </div>
-              </div>
-              <div className="mt-1.5 text-xl font-bold tabular-nums text-slate-900 sm:text-2xl dark:text-white">
-                {formatCurrency(totalFilteredAmount)}
-              </div>
-            </div>
-
-            {/* Card 2: Units Received */}
-            <div
-              className="flex flex-col justify-between rounded-xl border border-slate-200/80 border-l-4 border-l-indigo-500 bg-white p-2.5 shadow-[0_10px_25px_-5px_rgba(0,0,0,0.1),0_8px_10px_-6px_rgba(0,0,0,0.08)] transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_20px_35px_-10px_rgba(0,0,0,0.15)] sm:p-3 dark:border-white/10 dark:border-l-indigo-500 dark:bg-slate-800/90 dark:shadow-[0_10px_30px_-5px_rgba(0,0,0,0.7),0_4px_12px_rgba(0,0,0,0.5)] dark:hover:shadow-[0_15px_40px_-5px_rgba(0,0,0,0.85)]"
-            >
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-                  Units
-                </span>
-                <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600 shadow-sm dark:bg-indigo-950/40 dark:text-indigo-400">
-                  <Package className="h-3.5 w-3.5" />
-                </div>
-              </div>
-              <div className="mt-1.5 flex items-baseline gap-1.5 text-xl font-bold tabular-nums text-slate-900 sm:text-2xl dark:text-white">
-                <span>{formatQty(totalFilteredUnits)}</span>
-                <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                  units
-                </span>
-              </div>
-            </div>
-          </div>
-
+        <div className="mb-2 flex flex-col">
           {/* Filters Bar: Search, Supplier, Presets, Custom Date Range & Reset Action */}
           <div className="flex w-full flex-wrap items-center justify-between gap-2.5 sm:gap-3">
             <div className="flex flex-1 flex-wrap items-center gap-2.5 sm:gap-3 min-w-[260px]">
@@ -1803,9 +1765,8 @@ export function GoodsReceiptPage({
         </div>
       ) : (
         <>
-          <div className="mb-2 flex h-9 items-center justify-end gap-2">
-            {selectedRowKeys.size > 0 && (
-              <>
+          {selectedRowKeys.size > 0 && (
+            <div className="mb-1 flex h-9 items-center justify-end gap-2">
                 <Button
                   variant="danger"
                   size="sm"
@@ -1838,9 +1799,8 @@ export function GoodsReceiptPage({
                 >
                   <X className="h-4 w-4" />
                 </button>
-              </>
-            )}
-          </div>
+            </div>
+          )}
           <p className="mb-1 text-center text-[11px] text-slate-400 sm:hidden dark:text-slate-500">← swipe table to see all columns →</p>
           <div className={tableCard}>
             <div className="relative min-h-0 flex-1 overflow-auto">
@@ -2094,6 +2054,46 @@ export function GoodsReceiptPage({
                 />
               )}
             </div>
+
+          {/* Intelligence KPI Summary: Cards with 3D Shadows */}
+          <div
+            aria-label="Stock KPI summary"
+            className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4"
+          >
+            {/* Card 1: Total */}
+            <div
+              className="flex flex-col justify-between rounded-xl border border-slate-200/80 border-l-4 border-l-emerald-500 bg-white p-2.5 shadow-[0_10px_25px_-5px_rgba(0,0,0,0.1),0_8px_10px_-6px_rgba(0,0,0,0.08)] transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_20px_35px_-10px_rgba(0,0,0,0.15)] sm:p-3 dark:border-white/10 dark:border-l-emerald-500 dark:bg-slate-800/90 dark:shadow-[0_10px_30px_-5px_rgba(0,0,0,0.7),0_4px_12px_rgba(0,0,0,0.5)] dark:hover:shadow-[0_15px_40px_-5px_rgba(0,0,0,0.85)]"
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">
+                  Total
+                </span>
+                <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600 shadow-sm dark:bg-emerald-950/40 dark:text-emerald-400">
+                  <Coins className="h-3.5 w-3.5" />
+                </div>
+              </div>
+              <div className="mt-1.5 text-xl font-bold tabular-nums text-slate-900 sm:text-2xl dark:text-white">
+                {formatCurrency(totalFilteredAmount)}
+              </div>
+            </div>
+
+            {/* Card 2: Units Received */}
+            <div
+              className="flex flex-col justify-between rounded-xl border border-slate-200/80 border-l-4 border-l-indigo-500 bg-white p-2.5 shadow-[0_10px_25px_-5px_rgba(0,0,0,0.1),0_8px_10px_-6px_rgba(0,0,0,0.08)] transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_20px_35px_-10px_rgba(0,0,0,0.15)] sm:p-3 dark:border-white/10 dark:border-l-indigo-500 dark:bg-slate-800/90 dark:shadow-[0_10px_30px_-5px_rgba(0,0,0,0.7),0_4px_12px_rgba(0,0,0,0.5)] dark:hover:shadow-[0_15px_40px_-5px_rgba(0,0,0,0.85)]"
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                  Units
+                </span>
+                <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600 shadow-sm dark:bg-indigo-950/40 dark:text-indigo-400">
+                  <Package className="h-3.5 w-3.5" />
+                </div>
+              </div>
+              <div className="mt-1.5 text-xl font-bold tabular-nums text-slate-900 sm:text-2xl dark:text-white">
+                {formatQty(totalFilteredUnits)}
+              </div>
+            </div>
+          </div>
 
         </>
       )}
