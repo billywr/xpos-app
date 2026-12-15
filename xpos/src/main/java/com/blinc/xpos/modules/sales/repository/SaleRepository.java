@@ -140,4 +140,23 @@ public interface SaleRepository extends JpaRepository<Sale, UUID> {
       @Param("branchId") UUID branchId,
       @Param("status") SaleStatus status,
       @Param("businessDate") LocalDate businessDate);
+
+  @Query(
+      """
+      select s from Sale s
+      where s.org.id = :orgId and s.branch.id = :branchId and s.status = :status
+        and (
+          (s.businessDate is not null and s.businessDate >= :startDate and s.businessDate <= :endDate)
+          or (s.businessDate is null and s.completedAt >= :startInstant and s.completedAt < :endInstant)
+        )
+      order by s.completedAt
+      """)
+  List<Sale> findListByOrgIdAndBranchIdAndStatusAndBusinessDateOrCompletedAtBetween(
+      @Param("orgId") UUID orgId,
+      @Param("branchId") UUID branchId,
+      @Param("status") SaleStatus status,
+      @Param("startDate") LocalDate startDate,
+      @Param("endDate") LocalDate endDate,
+      @Param("startInstant") Instant startInstant,
+      @Param("endInstant") Instant endInstant);
 }

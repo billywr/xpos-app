@@ -70,10 +70,11 @@ public class RevenueReportServiceImpl implements RevenueReportService {
     Instant end = endDate.plusDays(1).atStartOfDay(zone).toInstant();
 
     List<Sale> sales =
-        saleRepository.findListByOrgIdAndBranchIdAndStatusAndCompletedAtBetween(
-            orgId, branchId, SaleStatus.COMPLETED, start, end);
-    List<StockMovement> saleMovements =
-        stockMovementRepository.findSaleOutByBranchAndDateRange(orgId, branchId, start, end);
+        saleRepository.findListByOrgIdAndBranchIdAndStatusAndBusinessDateOrCompletedAtBetween(
+            orgId, branchId, SaleStatus.COMPLETED, startDate, endDate, start, end);
+    List<Object[]> saleMovements =
+        stockMovementRepository.findSaleOutWithBusinessDateByBranchAndPeriod(
+            orgId, branchId, startDate, endDate, start, end);
     List<MiscExpense> expenses =
         miscExpenseRepository.findListByOrgIdAndBranchIdAndCreatedAtBetween(
             orgId, branchId, start, end);
@@ -92,20 +93,25 @@ public class RevenueReportServiceImpl implements RevenueReportService {
     Map<LocalDate, BigDecimal> utilitiesByDate = new TreeMap<>();
 
     for (Sale s : sales) {
-      LocalDate d = toLocalDate(s.getCompletedAt(), zone);
+      LocalDate d =
+          s.getBusinessDate() != null ? s.getBusinessDate() : toLocalDate(s.getCompletedAt(), zone);
       revenueTotal = revenueTotal.add(s.getTotal());
       taxTotal = taxTotal.add(s.getTaxTotal());
       discountTotal = discountTotal.add(s.getDiscountTotal());
       byDate.computeIfAbsent(d, k -> new DailyAggregate()).add(s.getTotal(), s.getTaxTotal(), 1);
     }
 
-    for (StockMovement m : saleMovements) {
+    for (Object[] row : saleMovements) {
+      StockMovement m = (StockMovement) row[0];
+      LocalDate saleBusinessDate = (LocalDate) row[1];
       BigDecimal cost =
           m.getUnitCost() != null
               ? m.getQty().multiply(m.getUnitCost()).setScale(SCALE, ROUNDING)
               : BigDecimal.ZERO;
       cogsTotal = cogsTotal.add(cost);
-      cogsByDate.merge(toLocalDate(m.getCreatedAt(), zone), cost, BigDecimal::add);
+      LocalDate d =
+          saleBusinessDate != null ? saleBusinessDate : toLocalDate(m.getCreatedAt(), zone);
+      cogsByDate.merge(d, cost, BigDecimal::add);
     }
 
     for (MiscExpense exp : expenses) {

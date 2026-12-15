@@ -3,6 +3,7 @@ package com.blinc.xpos.modules.inventory.repository;
 import com.blinc.xpos.common.constants.enums.SourceType;
 import com.blinc.xpos.modules.inventory.domain.StockMovement;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -148,6 +149,28 @@ public interface StockMovementRepository extends JpaRepository<StockMovement, UU
       @Param("branchId") UUID branchId,
       @Param("start") java.time.Instant start,
       @Param("end") java.time.Instant end);
+
+  @Query(
+      """
+      select m, s.businessDate from StockMovement m
+      join Sale s on m.sourceId = s.id
+      where m.org.id = :orgId and m.branch.id = :branchId
+        and m.movementType = com.blinc.xpos.common.constants.enums.MovementType.OUT
+        and m.sourceType = com.blinc.xpos.common.constants.enums.SourceType.SALE
+        and s.status = com.blinc.xpos.common.constants.enums.SaleStatus.COMPLETED
+        and (
+          (s.businessDate is not null and s.businessDate >= :startDate and s.businessDate <= :endDate)
+          or (s.businessDate is null and s.completedAt >= :startInstant and s.completedAt < :endInstant)
+        )
+      order by m.createdAt
+      """)
+  List<Object[]> findSaleOutWithBusinessDateByBranchAndPeriod(
+      @Param("orgId") UUID orgId,
+      @Param("branchId") UUID branchId,
+      @Param("startDate") LocalDate startDate,
+      @Param("endDate") LocalDate endDate,
+      @Param("startInstant") Instant startInstant,
+      @Param("endInstant") Instant endInstant);
 
   /**
    * Net on-hand from stock movements with {@code createdAt < asOfExclusive} (signed: IN/TRANSFER_IN

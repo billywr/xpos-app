@@ -9,13 +9,16 @@ import com.blinc.xpos.modules.cash.domain.RecurringUtilityApplyTiming;
 import com.blinc.xpos.modules.cash.domain.RecurringUtilityExpense;
 import com.blinc.xpos.modules.cash.repository.MiscExpenseRepository;
 import com.blinc.xpos.modules.cash.repository.RecurringUtilityExpenseRepository;
+import com.blinc.xpos.modules.inventory.domain.StockMovement;
 import com.blinc.xpos.modules.inventory.repository.StockMovementRepository;
 import com.blinc.xpos.modules.organization.domain.Branch;
 import com.blinc.xpos.modules.organization.service.BranchService;
 import com.blinc.xpos.modules.reporting.dto.RevenueDashboardResponse;
 import com.blinc.xpos.modules.reporting.service.impl.RevenueReportServiceImpl;
+import com.blinc.xpos.modules.sales.domain.Sale;
 import com.blinc.xpos.modules.sales.repository.SaleRepository;
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Collections;
 import java.util.List;
@@ -72,11 +75,11 @@ class RevenueReportServiceImplTest {
 
     when(recurringUtilityRepository.findApplicableForPeriod(orgId, branchId, start, end))
         .thenReturn(List.of(endedUtil));
-    when(saleRepository.findListByOrgIdAndBranchIdAndStatusAndCompletedAtBetween(
-            eq(orgId), eq(branchId), any(), any(), any()))
+    when(saleRepository.findListByOrgIdAndBranchIdAndStatusAndBusinessDateOrCompletedAtBetween(
+            eq(orgId), eq(branchId), any(), eq(start), eq(end), any(), any()))
         .thenReturn(Collections.emptyList());
-    when(stockMovementRepository.findSaleOutByBranchAndDateRange(
-            eq(orgId), eq(branchId), any(), any()))
+    when(stockMovementRepository.findSaleOutWithBusinessDateByBranchAndPeriod(
+            eq(orgId), eq(branchId), eq(start), eq(end), any(), any()))
         .thenReturn(Collections.emptyList());
     when(miscExpenseRepository.findListByOrgIdAndBranchIdAndCreatedAtBetween(
             eq(orgId), eq(branchId), any(), any()))
@@ -102,11 +105,11 @@ class RevenueReportServiceImplTest {
 
     when(recurringUtilityRepository.findApplicableForPeriod(orgId, branchId, start, end))
         .thenReturn(List.of(pausedUtil));
-    when(saleRepository.findListByOrgIdAndBranchIdAndStatusAndCompletedAtBetween(
-            eq(orgId), eq(branchId), any(), any(), any()))
+    when(saleRepository.findListByOrgIdAndBranchIdAndStatusAndBusinessDateOrCompletedAtBetween(
+            eq(orgId), eq(branchId), any(), eq(start), eq(end), any(), any()))
         .thenReturn(Collections.emptyList());
-    when(stockMovementRepository.findSaleOutByBranchAndDateRange(
-            eq(orgId), eq(branchId), any(), any()))
+    when(stockMovementRepository.findSaleOutWithBusinessDateByBranchAndPeriod(
+            eq(orgId), eq(branchId), eq(start), eq(end), any(), any()))
         .thenReturn(Collections.emptyList());
     when(miscExpenseRepository.findListByOrgIdAndBranchIdAndCreatedAtBetween(
             eq(orgId), eq(branchId), any(), any()))
@@ -132,11 +135,11 @@ class RevenueReportServiceImplTest {
 
     when(recurringUtilityRepository.findApplicableForPeriod(orgId, branchId, start, end))
         .thenReturn(List.of(newRateUtil));
-    when(saleRepository.findListByOrgIdAndBranchIdAndStatusAndCompletedAtBetween(
-            eq(orgId), eq(branchId), any(), any(), any()))
+    when(saleRepository.findListByOrgIdAndBranchIdAndStatusAndBusinessDateOrCompletedAtBetween(
+            eq(orgId), eq(branchId), any(), eq(start), eq(end), any(), any()))
         .thenReturn(Collections.emptyList());
-    when(stockMovementRepository.findSaleOutByBranchAndDateRange(
-            eq(orgId), eq(branchId), any(), any()))
+    when(stockMovementRepository.findSaleOutWithBusinessDateByBranchAndPeriod(
+            eq(orgId), eq(branchId), eq(start), eq(end), any(), any()))
         .thenReturn(Collections.emptyList());
     when(miscExpenseRepository.findListByOrgIdAndBranchIdAndCreatedAtBetween(
             eq(orgId), eq(branchId), any(), any()))
@@ -145,5 +148,45 @@ class RevenueReportServiceImplTest {
     RevenueDashboardResponse response = service.getRevenueDashboard(orgId, branchId, start, end);
 
     assertEquals(new BigDecimal("6000.00"), response.summary().utilitiesTotal());
+  }
+
+  @Test
+  void attributesBackdatedSaleAndCogsToBusinessDateInsteadOfCompletedAt() {
+    LocalDate yesterday = LocalDate.of(2026, 12, 14);
+    LocalDate today = LocalDate.of(2026, 12, 15);
+    Instant recordedTodayAt = Instant.parse("2026-12-15T07:58:00Z");
+
+    Sale backdatedSale = new Sale();
+    backdatedSale.setBusinessDate(yesterday);
+    backdatedSale.setCompletedAt(recordedTodayAt);
+    backdatedSale.setTotal(new BigDecimal("59980.00"));
+    backdatedSale.setTaxTotal(BigDecimal.ZERO);
+    backdatedSale.setDiscountTotal(BigDecimal.ZERO);
+
+    StockMovement cogsMove = new StockMovement();
+    cogsMove.setQty(new BigDecimal("10.000"));
+    cogsMove.setUnitCost(new BigDecimal("3984.00"));
+    cogsMove.setCreatedAt(recordedTodayAt);
+
+    when(recurringUtilityRepository.findApplicableForPeriod(orgId, branchId, yesterday, today))
+        .thenReturn(Collections.emptyList());
+    when(saleRepository.findListByOrgIdAndBranchIdAndStatusAndBusinessDateOrCompletedAtBetween(
+            eq(orgId), eq(branchId), any(), eq(yesterday), eq(today), any(), any()))
+        .thenReturn(List.of(backdatedSale));
+    when(stockMovementRepository.findSaleOutWithBusinessDateByBranchAndPeriod(
+            eq(orgId), eq(branchId), eq(yesterday), eq(today), any(), any()))
+        .thenReturn(List.<Object[]>of(new Object[] {cogsMove, yesterday}));
+    when(miscExpenseRepository.findListByOrgIdAndBranchIdAndCreatedAtBetween(
+            eq(orgId), eq(branchId), any(), any()))
+        .thenReturn(Collections.emptyList());
+
+    RevenueDashboardResponse response =
+        service.getRevenueDashboard(orgId, branchId, yesterday, today);
+
+    assertEquals(1, response.trend().size());
+    assertEquals(yesterday, response.trend().get(0).date());
+    assertEquals(new BigDecimal("59980.00"), response.trend().get(0).revenue());
+    assertEquals(new BigDecimal("39840.00"), response.trend().get(0).cogs());
+    assertEquals(new BigDecimal("20140.00"), response.trend().get(0).netProfit());
   }
 }
