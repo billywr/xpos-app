@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { Provider } from "react-redux";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { configureStore } from "@reduxjs/toolkit";
@@ -13,6 +13,11 @@ import * as branchesApi from "@/api/branches";
 import * as revenueApi from "@/api/revenueDashboard";
 import * as miscExpensesApi from "@/api/miscExpenses";
 import * as recurringUtilitiesApi from "@/api/recurringUtilities";
+import {
+  formatDateInput,
+  getDateForDayOffset,
+  getDayOffsetLabel,
+} from "@/utils/formatDate";
 
 vi.mock("@/api/orgs");
 vi.mock("@/api/branches");
@@ -55,6 +60,7 @@ function wrap(component: React.ReactElement) {
 
 describe("RevenueDashboardPage", () => {
   beforeEach(() => {
+    vi.clearAllMocks();
     vi.mocked(orgsApi.fetchOrgs).mockResolvedValue({
       content: [
         {
@@ -323,13 +329,113 @@ describe("RevenueDashboardPage", () => {
       expect(screen.getByText("Custom")).toBeInTheDocument();
     });
 
-    const { fireEvent } = await import("@testing-library/react");
     fireEvent.click(screen.getByText("This Week"));
 
     // Quick range triggers load dashboard immediately when org and branch are selected
     await waitFor(() => {
       expect(revenueApi.fetchRevenueDashboard).toHaveBeenCalled();
       expect(miscExpensesApi.fetchMiscExpenses).toHaveBeenCalled();
+    });
+  });
+
+  it("steps backwards and forwards one day at a time up to Today with a fixed-width button", async () => {
+    const todayStr = formatDateInput(getDateForDayOffset(0));
+    const yesterdayStr = formatDateInput(getDateForDayOffset(1));
+    const twoDaysAgoStr = formatDateInput(getDateForDayOffset(2));
+    const twoDaysAgoLabel = getDayOffsetLabel(2);
+
+    wrap(<RevenueDashboardPage />);
+
+    const prevBtn = await screen.findByRole("button", { name: "Previous day" });
+    const nextBtn = screen.getByRole("button", { name: "Next day" });
+    const centerBtn = screen.getByRole("button", { name: "Today" });
+    const stepperContainer = centerBtn.parentElement;
+
+    expect(stepperContainer).toHaveClass("w-[132px]", "shrink-0");
+    expect(nextBtn).toBeDisabled();
+
+    await waitFor(() => {
+      expect(revenueApi.fetchRevenueDashboard).toHaveBeenCalledWith(
+        "test-token",
+        "org-1",
+        "branch-1",
+        todayStr,
+        todayStr
+      );
+    });
+
+    // Step back 1 day -> Yesterday
+    fireEvent.click(prevBtn);
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Yesterday" })).toBeInTheDocument();
+      expect(nextBtn).not.toBeDisabled();
+      expect(revenueApi.fetchRevenueDashboard).toHaveBeenCalledWith(
+        "test-token",
+        "org-1",
+        "branch-1",
+        yesterdayStr,
+        yesterdayStr
+      );
+      expect(miscExpensesApi.fetchMiscExpenses).toHaveBeenCalledWith(
+        "test-token",
+        "org-1",
+        "branch-1",
+        expect.objectContaining({ fromDate: yesterdayStr, toDate: yesterdayStr })
+      );
+      expect(recurringUtilitiesApi.fetchRecurringUtilities).toHaveBeenCalledWith(
+        "test-token",
+        "org-1",
+        "branch-1",
+        expect.objectContaining({ startDate: yesterdayStr, endDate: yesterdayStr })
+      );
+    });
+    expect(stepperContainer).toHaveClass("w-[132px]", "shrink-0");
+
+    // Step back another day -> 2 days ago
+    fireEvent.click(prevBtn);
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: twoDaysAgoLabel })).toBeInTheDocument();
+      expect(revenueApi.fetchRevenueDashboard).toHaveBeenCalledWith(
+        "test-token",
+        "org-1",
+        "branch-1",
+        twoDaysAgoStr,
+        twoDaysAgoStr
+      );
+    });
+    expect(stepperContainer).toHaveClass("w-[132px]", "shrink-0");
+
+    // Step forward 1 day -> Yesterday
+    fireEvent.click(nextBtn);
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Yesterday" })).toBeInTheDocument();
+      expect(nextBtn).not.toBeDisabled();
+    });
+
+    // Step forward 1 day -> Today (Next day becomes disabled again)
+    fireEvent.click(nextBtn);
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Today" })).toBeInTheDocument();
+      expect(nextBtn).toBeDisabled();
+    });
+
+    // Step back and click center label to jump straight back to Today
+    fireEvent.click(prevBtn);
+    fireEvent.click(prevBtn);
+    const twoDaysBtn = await screen.findByRole("button", { name: twoDaysAgoLabel });
+    fireEvent.click(twoDaysBtn);
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Today" })).toBeInTheDocument();
+      expect(nextBtn).toBeDisabled();
+    });
+
+    // Switching to another preset resets day offset back to Today
+    fireEvent.click(prevBtn);
+    await screen.findByRole("button", { name: "Yesterday" });
+    fireEvent.click(screen.getByRole("button", { name: "This Week" }));
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Today" })).toBeInTheDocument();
+      expect(nextBtn).toBeDisabled();
     });
   });
 });

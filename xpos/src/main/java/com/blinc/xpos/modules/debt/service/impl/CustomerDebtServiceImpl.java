@@ -11,12 +11,18 @@ import com.blinc.xpos.common.error.NotFoundException;
 import com.blinc.xpos.modules.cash.domain.Shift;
 import com.blinc.xpos.modules.cash.service.ShiftService;
 import com.blinc.xpos.modules.debt.domain.CustomerDebt;
+import com.blinc.xpos.modules.debt.domain.CustomerDebtRepayment;
 import com.blinc.xpos.modules.debt.dto.CustomerDebtBulkSettleAllocation;
 import com.blinc.xpos.modules.debt.dto.CustomerDebtBulkSettleResult;
+import com.blinc.xpos.modules.debt.dto.CustomerDebtDailyRepaymentSummary;
+import com.blinc.xpos.modules.debt.dto.CustomerDebtRepaymentHistoryResult;
+import com.blinc.xpos.modules.debt.repository.CustomerDebtRepaymentRepository;
 import com.blinc.xpos.modules.debt.repository.CustomerDebtRepository;
 import com.blinc.xpos.modules.debt.service.CustomerDebtService;
 import com.blinc.xpos.modules.debt.service.DebtUpdateInput;
+import com.blinc.xpos.modules.organization.domain.Branch;
 import com.blinc.xpos.modules.organization.domain.Customer;
+import com.blinc.xpos.modules.organization.domain.StaffUser;
 import com.blinc.xpos.modules.organization.domain.Terminal;
 import com.blinc.xpos.modules.organization.service.BranchService;
 import com.blinc.xpos.modules.organization.service.CustomerService;
@@ -28,10 +34,15 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
+import java.util.TreeMap;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -42,8 +53,10 @@ import org.springframework.transaction.annotation.Transactional;
 public class CustomerDebtServiceImpl implements CustomerDebtService {
 
   private static final String DEFAULT_CURRENCY = "KES";
+  private static final ZoneId DEFAULT_ZONE = ZoneId.of("Africa/Nairobi");
 
   private final CustomerDebtRepository customerDebtRepository;
+  private final CustomerDebtRepaymentRepository repaymentRepository;
   private final CustomerService customerService;
   private final BranchService branchService;
   private final StaffUserService staffUserService;
@@ -53,8 +66,10 @@ public class CustomerDebtServiceImpl implements CustomerDebtService {
   private final EnterpriseAuditService auditService;
   private final Clock clock;
 
+  @SuppressWarnings("checkstyle:ParameterNumber")
   public CustomerDebtServiceImpl(
       CustomerDebtRepository customerDebtRepository,
+      CustomerDebtRepaymentRepository repaymentRepository,
       CustomerService customerService,
       BranchService branchService,
       StaffUserService staffUserService,
@@ -65,6 +80,7 @@ public class CustomerDebtServiceImpl implements CustomerDebtService {
       Clock clock) {
     this.customerDebtRepository =
         Objects.requireNonNull(customerDebtRepository, "customerDebtRepository");
+    this.repaymentRepository = Objects.requireNonNull(repaymentRepository, "repaymentRepository");
     this.customerService = Objects.requireNonNull(customerService, "customerService");
     this.branchService = Objects.requireNonNull(branchService, "branchService");
     this.staffUserService = Objects.requireNonNull(staffUserService, "staffUserService");
@@ -304,19 +320,41 @@ public class CustomerDebtServiceImpl implements CustomerDebtService {
   @Transactional
   public CustomerDebt settle(
       UUID orgId, UUID debtId, BigDecimal paymentAmount, UUID settledByStaffUserId) {
-    staffUserService.require(orgId, settledByStaffUserId);
+    StaffUser settledBy = staffUserService.require(orgId, settledByStaffUserId);
     CustomerDebt debt = require(orgId, debtId);
     validateDebtSettleable(debt);
     validatePositivePayment(paymentAmount);
-    BigDecimal outstanding = outstandingOf(debt);
-    if (paymentAmount.compareTo(outstanding) > 0) {
+    BigDecimal outstandingBefore = outstandingOf(debt);
+    if (paymentAmount.compareTo(outstandingBefore) > 0) {
       throw new BadRequestException(
           "PAYMENT_EXCEEDS_DEBT", "Payment exceeds the outstanding amount.");
     }
+    BigDecimal customerTotalBefore =
+        customerTotalPendingBefore(
+            orgId, debt.getBranch().getId(), debt.getCustomer().getName(), outstandingBefore);
+    BigDecimal customerTotalAfter =
+        customerTotalBefore.subtract(paymentAmount).max(BigDecimal.ZERO);
+
     BigDecimal previousPaid = debt.getAmountSettled();
     CustomerDebtStatus previousStatus = debt.getStatus();
     applySettlement(debt, paymentAmount);
     CustomerDebt saved = customerDebtRepository.save(debt);
+    BigDecimal outstandingAfter = outstandingOf(saved);
+
+    CustomerDebtRepayment repayment =
+        buildRepayment(
+            saved,
+            UUID.randomUUID(),
+            "SINGLE",
+            paymentAmount,
+            outstandingBefore,
+            outstandingAfter,
+            customerTotalBefore,
+            customerTotalAfter,
+            Instant.now(clock),
+            settledBy);
+    repaymentRepository.save(repayment);
+
     auditService.record(
         AuditEventCommand.builder()
             .orgId(orgId)
@@ -346,15 +384,17 @@ public class CustomerDebtServiceImpl implements CustomerDebtService {
       UUID customerId,
       BigDecimal paymentAmount,
       UUID settledByStaffUserId) {
-    staffUserService.require(orgId, settledByStaffUserId);
+    StaffUser settledBy = staffUserService.require(orgId, settledByStaffUserId);
     branchService.require(orgId, branchId);
-    customerService.require(orgId, customerId);
+    Customer customer = customerService.require(orgId, customerId);
     validatePositivePayment(paymentAmount);
 
     List<CustomerDebt> debts =
         customerDebtRepository.findUnsettledByCustomerOrderByCreatedAtAsc(
             orgId, branchId, customerId);
-    CustomerDebtBulkSettleResult result = allocatePaymentAcrossDebts(debts, paymentAmount);
+    CustomerDebtBulkSettleResult result =
+        allocatePaymentAcrossDebts(
+            orgId, branchId, customer.getName(), debts, paymentAmount, settledBy, "BULK_CUSTOMER");
     auditService.record(
         AuditEventCommand.builder()
             .orgId(orgId)
@@ -364,7 +404,7 @@ public class CustomerDebtServiceImpl implements CustomerDebtService {
             .module(AuditModule.DEBT)
             .entityType("CUSTOMER_DEBT_BULK")
             .entityId(customerId)
-            .resourceDisplayName("Bulk debt settlement")
+            .resourceDisplayName(customer.getName())
             .description(
                 "Bulk settled "
                     + result.allocations().size()
@@ -386,21 +426,51 @@ public class CustomerDebtServiceImpl implements CustomerDebtService {
       String customerName,
       BigDecimal paymentAmount,
       UUID settledByStaffUserId) {
-    staffUserService.require(orgId, settledByStaffUserId);
+    StaffUser settledBy = staffUserService.require(orgId, settledByStaffUserId);
     branchService.require(orgId, branchId);
     validatePositivePayment(paymentAmount);
     if (customerName == null || customerName.trim().isEmpty()) {
       throw new BadRequestException("CUSTOMER_NAME_REQUIRED", "Customer name is required.");
     }
 
+    String trimmedName = customerName.trim();
     List<CustomerDebt> debts =
         customerDebtRepository.findUnsettledByCustomerNameOrderByCreatedAtAsc(
-            orgId, branchId, customerName.trim());
-    return allocatePaymentAcrossDebts(debts, paymentAmount);
+            orgId, branchId, trimmedName);
+    CustomerDebtBulkSettleResult result =
+        allocatePaymentAcrossDebts(
+            orgId, branchId, trimmedName, debts, paymentAmount, settledBy, "BULK_BY_NAME");
+    auditService.record(
+        AuditEventCommand.builder()
+            .orgId(orgId)
+            .branchId(branchId)
+            .actorStaffUserId(settledByStaffUserId)
+            .action(AuditAction.SETTLE)
+            .module(AuditModule.DEBT)
+            .entityType("CUSTOMER_DEBT_BULK")
+            .entityId(result.allocations().isEmpty() ? null : result.allocations().get(0).debtId())
+            .resourceDisplayName(trimmedName)
+            .description(
+                "Bulk settled "
+                    + result.allocations().size()
+                    + " customer debts totaling "
+                    + paymentAmount)
+            .metadata(
+                Map.of("debtCount", result.allocations().size(), "paymentAmount", paymentAmount))
+            .outcome(AuditOutcome.SUCCESS)
+            .tamperVault(true)
+            .build());
+    return result;
   }
 
   private CustomerDebtBulkSettleResult allocatePaymentAcrossDebts(
-      List<CustomerDebt> debts, BigDecimal paymentAmount) {
+      UUID orgId,
+      UUID branchId,
+      String customerName,
+      List<CustomerDebt> debts,
+      BigDecimal paymentAmount,
+      StaffUser settledBy,
+      String settlementMode) {
     if (debts.isEmpty()) {
       throw new BadRequestException(
           "NO_OUTSTANDING_DEBT", "Customer has no outstanding debts at this branch.");
@@ -415,8 +485,16 @@ public class CustomerDebtServiceImpl implements CustomerDebtService {
           "PAYMENT_EXCEEDS_TOTAL", "Payment exceeds the customer's total outstanding amount.");
     }
 
+    BigDecimal customerTotalBefore =
+        customerTotalPendingBefore(orgId, branchId, customerName, totalOutstanding);
+    BigDecimal customerTotalAfter =
+        customerTotalBefore.subtract(paymentAmount).max(BigDecimal.ZERO);
+    UUID paymentBatchId = UUID.randomUUID();
+    Instant paidAt = Instant.now(clock);
+
     BigDecimal remaining = paymentAmount;
     List<CustomerDebtBulkSettleAllocation> allocations = new ArrayList<>();
+    List<CustomerDebtRepayment> repaymentsToSave = new ArrayList<>();
     for (CustomerDebt debt : debts) {
       if (remaining.compareTo(BigDecimal.ZERO) <= 0) {
         break;
@@ -424,17 +502,78 @@ public class CustomerDebtServiceImpl implements CustomerDebtService {
       BigDecimal outstandingBefore = outstandingOf(debt);
       BigDecimal applied = remaining.min(outstandingBefore);
       applySettlement(debt, applied);
-      customerDebtRepository.save(debt);
-      BigDecimal outstandingAfter = outstandingOf(debt);
+      CustomerDebt savedDebt = customerDebtRepository.save(debt);
+      BigDecimal outstandingAfter = outstandingOf(savedDebt);
       allocations.add(
           new CustomerDebtBulkSettleAllocation(
-              debt.getId(), applied, outstandingBefore, outstandingAfter, debt.getStatus()));
+              savedDebt.getId(),
+              applied,
+              outstandingBefore,
+              outstandingAfter,
+              savedDebt.getStatus()));
+      repaymentsToSave.add(
+          buildRepayment(
+              savedDebt,
+              paymentBatchId,
+              settlementMode,
+              applied,
+              outstandingBefore,
+              outstandingAfter,
+              customerTotalBefore,
+              customerTotalAfter,
+              paidAt,
+              settledBy));
       remaining = remaining.subtract(applied);
+    }
+    if (!repaymentsToSave.isEmpty()) {
+      repaymentRepository.saveAll(repaymentsToSave);
     }
 
     BigDecimal totalApplied = paymentAmount.subtract(remaining);
     return new CustomerDebtBulkSettleResult(
         paymentAmount, totalApplied, remaining, List.copyOf(allocations));
+  }
+
+  private BigDecimal customerTotalPendingBefore(
+      UUID orgId, UUID branchId, String customerName, BigDecimal fallbackMin) {
+    if (customerName == null || customerName.trim().isEmpty()) {
+      return fallbackMin;
+    }
+    BigDecimal pending =
+        customerDebtRepository.sumPendingOutstandingByCustomerName(orgId, branchId, customerName);
+    if (pending == null || pending.compareTo(fallbackMin) < 0) {
+      return fallbackMin;
+    }
+    return pending;
+  }
+
+  private static CustomerDebtRepayment buildRepayment(
+      CustomerDebt debt,
+      UUID paymentBatchId,
+      String settlementMode,
+      BigDecimal paymentAmount,
+      BigDecimal debtBalanceBefore,
+      BigDecimal debtBalanceAfter,
+      BigDecimal customerTotalBefore,
+      BigDecimal customerTotalAfter,
+      Instant paidAt,
+      StaffUser recordedBy) {
+    CustomerDebtRepayment r = new CustomerDebtRepayment();
+    r.setOrg(debt.getOrg());
+    r.setBranch(debt.getBranch());
+    r.setCustomer(debt.getCustomer());
+    r.setDebt(debt);
+    r.setPaymentBatchId(paymentBatchId);
+    r.setSettlementMode(settlementMode);
+    r.setPaymentAmount(paymentAmount);
+    r.setDebtBalanceBefore(debtBalanceBefore);
+    r.setDebtBalanceAfter(debtBalanceAfter);
+    r.setCustomerTotalBefore(customerTotalBefore);
+    r.setCustomerTotalAfter(customerTotalAfter);
+    r.setCurrency(debt.getCurrency() != null ? debt.getCurrency() : DEFAULT_CURRENCY);
+    r.setPaidAt(paidAt);
+    r.setRecordedBy(recordedBy);
+    return r;
   }
 
   private static void validateDebtSettleable(CustomerDebt debt) {
@@ -542,5 +681,205 @@ public class CustomerDebtServiceImpl implements CustomerDebtService {
     List<String> statusNames = statuses != null ? statuses.stream().map(Enum::name).toList() : null;
     return customerDebtRepository.findGroupedDebts(
         orgId, branchId, groupBy, statusNames, fromInstant, toInstant);
+  }
+
+  @Override
+  @Transactional(readOnly = true)
+  public CustomerDebtRepaymentHistoryResult getDebtRepaymentHistory(
+      UUID orgId, UUID branchId, UUID debtId) {
+    Branch branch = branchService.require(orgId, branchId);
+    ZoneId zone = resolveZone(branch);
+    CustomerDebt debt = require(orgId, debtId);
+    if (!debt.getBranch().getId().equals(branchId)) {
+      throw new NotFoundException("CUSTOMER_DEBT_NOT_FOUND", "Customer debt not found");
+    }
+
+    List<CustomerDebtRepayment> repayments =
+        repaymentRepository.findAllByOrgIdAndBranchIdAndDebtIdOrderByPaidAtDesc(
+            orgId, branchId, debtId);
+    BigDecimal totalOriginal = debt.getAmount() != null ? debt.getAmount() : BigDecimal.ZERO;
+    BigDecimal totalRepaid =
+        debt.getAmountSettled() != null ? debt.getAmountSettled() : BigDecimal.ZERO;
+    BigDecimal currentOutstanding = outstandingOf(debt);
+    BigDecimal trackedRepaid = sumPaymentAmounts(repayments);
+    BigDecimal untrackedLegacyRepaid = totalRepaid.subtract(trackedRepaid).max(BigDecimal.ZERO);
+    List<CustomerDebtDailyRepaymentSummary> dailyTotals = buildDailyTotals(repayments, zone, true);
+
+    return new CustomerDebtRepaymentHistoryResult(
+        branchId,
+        zone,
+        debt.getCustomer().getName(),
+        debt.getCustomer().getPhone(),
+        debtId,
+        totalOriginal,
+        totalRepaid,
+        currentOutstanding,
+        trackedRepaid,
+        untrackedLegacyRepaid,
+        dailyTotals,
+        repayments);
+  }
+
+  @Override
+  @Transactional(readOnly = true)
+  public CustomerDebtRepaymentHistoryResult getBranchRepaymentHistory(
+      UUID orgId, UUID branchId, String customerName, LocalDate fromDate, LocalDate toDate) {
+    Branch branch = branchService.require(orgId, branchId);
+    ZoneId zone = resolveZone(branch);
+    String trimmedName =
+        customerName != null && !customerName.trim().isEmpty() ? customerName.trim() : null;
+    if (fromDate != null && toDate != null && toDate.isBefore(fromDate)) {
+      throw new BadRequestException("INVALID_DATE_RANGE", "toDate must not be before fromDate");
+    }
+
+    boolean hasRange = fromDate != null || toDate != null;
+    List<CustomerDebtRepayment> repayments =
+        loadBranchRepayments(orgId, branchId, trimmedName, fromDate, toDate, zone);
+    BigDecimal trackedRepaid = sumPaymentAmounts(repayments);
+    if (trimmedName != null) {
+      return buildCustomerScopedHistory(
+          orgId, branchId, zone, trimmedName, hasRange, trackedRepaid, repayments);
+    }
+
+    BigDecimal branchPending = sumPendingOutstanding(orgId, branchId);
+    return new CustomerDebtRepaymentHistoryResult(
+        branchId,
+        zone,
+        null,
+        null,
+        null,
+        BigDecimal.ZERO,
+        trackedRepaid,
+        branchPending,
+        trackedRepaid,
+        BigDecimal.ZERO,
+        buildDailyTotals(repayments, zone, false),
+        repayments);
+  }
+
+  private List<CustomerDebtRepayment> loadBranchRepayments(
+      UUID orgId,
+      UUID branchId,
+      String trimmedName,
+      LocalDate fromDate,
+      LocalDate toDate,
+      ZoneId zone) {
+    boolean hasRange = fromDate != null || toDate != null;
+    if (!hasRange) {
+      return trimmedName != null
+          ? repaymentRepository.findAllByOrgIdAndBranchIdAndCustomerNameOrderByPaidAtDesc(
+              orgId, branchId, trimmedName)
+          : repaymentRepository.findAllByOrgIdAndBranchIdOrderByPaidAtDesc(orgId, branchId);
+    }
+    Instant fromTs =
+        (fromDate != null ? fromDate : LocalDate.of(2000, 1, 1)).atStartOfDay(zone).toInstant();
+    Instant toTs =
+        (toDate != null ? toDate : LocalDate.of(2100, 1, 1))
+            .plusDays(1)
+            .atStartOfDay(zone)
+            .toInstant();
+    return trimmedName != null
+        ? repaymentRepository
+            .findAllByOrgIdAndBranchIdAndCustomerNameAndPaidAtBetweenOrderByPaidAtDesc(
+                orgId, branchId, trimmedName, fromTs, toTs)
+        : repaymentRepository.findAllByOrgIdAndBranchIdAndPaidAtBetweenOrderByPaidAtDesc(
+            orgId, branchId, fromTs, toTs);
+  }
+
+  private CustomerDebtRepaymentHistoryResult buildCustomerScopedHistory(
+      UUID orgId,
+      UUID branchId,
+      ZoneId zone,
+      String trimmedName,
+      boolean hasRange,
+      BigDecimal trackedRepaid,
+      List<CustomerDebtRepayment> repayments) {
+    List<CustomerDebt> customerDebts =
+        customerDebtRepository.findNonCancelledByCustomerNameAndBranch(
+            orgId, branchId, trimmedName);
+    BigDecimal totalOriginal =
+        customerDebts.stream()
+            .map(d -> d.getAmount() != null ? d.getAmount() : BigDecimal.ZERO)
+            .reduce(BigDecimal.ZERO, BigDecimal::add);
+    BigDecimal totalRepaidAllTime =
+        customerDebts.stream()
+            .map(d -> d.getAmountSettled() != null ? d.getAmountSettled() : BigDecimal.ZERO)
+            .reduce(BigDecimal.ZERO, BigDecimal::add);
+    BigDecimal currentOutstanding =
+        customerDebts.stream()
+            .map(CustomerDebtServiceImpl::outstandingOf)
+            .reduce(BigDecimal.ZERO, BigDecimal::add);
+    BigDecimal trackedAllTime =
+        hasRange
+            ? sumPaymentAmounts(
+                repaymentRepository.findAllByOrgIdAndBranchIdAndCustomerNameOrderByPaidAtDesc(
+                    orgId, branchId, trimmedName))
+            : trackedRepaid;
+    BigDecimal untrackedLegacy = totalRepaidAllTime.subtract(trackedAllTime).max(BigDecimal.ZERO);
+    String phone =
+        customerDebts.stream()
+            .map(d -> d.getCustomer().getPhone())
+            .filter(p -> p != null && !p.isBlank())
+            .findFirst()
+            .orElse(null);
+
+    return new CustomerDebtRepaymentHistoryResult(
+        branchId,
+        zone,
+        trimmedName,
+        phone,
+        null,
+        totalOriginal,
+        totalRepaidAllTime,
+        currentOutstanding,
+        trackedRepaid,
+        untrackedLegacy,
+        buildDailyTotals(repayments, zone, true),
+        repayments);
+  }
+
+  private static ZoneId resolveZone(Branch branch) {
+    if (branch.getTimezone() != null && !branch.getTimezone().isBlank()) {
+      return ZoneId.of(branch.getTimezone());
+    }
+    return DEFAULT_ZONE;
+  }
+
+  private static BigDecimal sumPaymentAmounts(List<CustomerDebtRepayment> repayments) {
+    return repayments.stream()
+        .map(r -> r.getPaymentAmount() != null ? r.getPaymentAmount() : BigDecimal.ZERO)
+        .reduce(BigDecimal.ZERO, BigDecimal::add);
+  }
+
+  private static List<CustomerDebtDailyRepaymentSummary> buildDailyTotals(
+      List<CustomerDebtRepayment> repayments, ZoneId zone, boolean includeCustomerTotals) {
+    if (repayments.isEmpty()) {
+      return List.of();
+    }
+    Map<LocalDate, List<CustomerDebtRepayment>> byDate = new TreeMap<>(Comparator.reverseOrder());
+    for (CustomerDebtRepayment r : repayments) {
+      LocalDate day = r.getPaidAt().atZone(zone).toLocalDate();
+      byDate.computeIfAbsent(day, k -> new ArrayList<>()).add(r);
+    }
+
+    List<CustomerDebtDailyRepaymentSummary> result = new ArrayList<>(byDate.size());
+    for (Map.Entry<LocalDate, List<CustomerDebtRepayment>> entry : byDate.entrySet()) {
+      List<CustomerDebtRepayment> dayList = new ArrayList<>(entry.getValue());
+      dayList.sort(Comparator.comparing(CustomerDebtRepayment::getPaidAt));
+
+      BigDecimal totalRepaid = sumPaymentAmounts(dayList);
+      Set<UUID> batches = new HashSet<>();
+      for (CustomerDebtRepayment r : dayList) {
+        batches.add(r.getPaymentBatchId());
+      }
+      BigDecimal firstBefore =
+          includeCustomerTotals ? dayList.get(0).getCustomerTotalBefore() : null;
+      BigDecimal lastAfter =
+          includeCustomerTotals ? dayList.get(dayList.size() - 1).getCustomerTotalAfter() : null;
+      result.add(
+          new CustomerDebtDailyRepaymentSummary(
+              entry.getKey(), totalRepaid, batches.size(), firstBefore, lastAfter));
+    }
+    return result;
   }
 }

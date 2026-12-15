@@ -1,6 +1,10 @@
 import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
-import type { CustomerDebtGroupSummaryResponse, CustomerDebtResponse } from "@/api/debts";
+import type {
+  CustomerDebtGroupSummaryResponse,
+  CustomerDebtRepaymentHistoryResponse,
+  CustomerDebtResponse,
+} from "@/api/debts";
 import { formatAmount } from "@/utils/formatCurrency";
 import { formatDate, formatDateTime } from "@/utils/formatDate";
 
@@ -477,5 +481,165 @@ export function downloadGroupedDebtsPdf(
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-");
   doc.save(`debts-${branchSlug}-${groupSlug}-${stamp}.pdf`);
+}
+
+export interface DebtRepaymentStatementPdfOptions {
+  branchName?: string | null;
+  orgName?: string | null;
+  appName?: string;
+}
+
+export function generateDebtRepaymentStatementPdf(
+  history: CustomerDebtRepaymentHistoryResponse,
+  opts: DebtRepaymentStatementPdfOptions = {}
+): jsPDF {
+  const { branchName, orgName, appName = "XPOS" } = opts;
+  const doc = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
+  const margin = 12;
+  let y = margin;
+
+  doc.setFontSize(20);
+  doc.setFont("helvetica", "bold");
+  doc.text(
+    history.customerName
+      ? `Debt repayment statement — ${history.customerName}`
+      : "Debt repayment history report",
+    margin,
+    y
+  );
+  y += 9;
+
+  doc.setFontSize(11);
+  doc.setFont("helvetica", "normal");
+  doc.text(orgName ?? "Organization", margin, y);
+  y += 6;
+  doc.text(`Branch: ${branchName ?? "—"}`, margin, y);
+  y += 6;
+  if (history.customerPhone) {
+    doc.text(`Phone: ${history.customerPhone}`, margin, y);
+    y += 6;
+  }
+  doc.text(`Generated: ${formatDateTime(new Date())}`, margin, y);
+  y += 8;
+
+  if (history.customerName) {
+    doc.setFont("helvetica", "bold");
+    doc.text(
+      `Original total: ${formatAmount(history.totalOriginal)}   |   Total repaid: ${formatAmount(history.totalRepaid)}   |   Current balance: ${formatAmount(history.currentOutstanding)}`,
+      margin,
+      y
+    );
+    doc.setFont("helvetica", "normal");
+    y += 6;
+    if (history.untrackedLegacyRepaid > 0) {
+      doc.setFontSize(9.5);
+      doc.setTextColor(100);
+      doc.text(
+        `Note: Includes ${formatAmount(history.untrackedLegacyRepaid)} repaid before detailed repayment tracking was enabled.`,
+        margin,
+        y
+      );
+      doc.setTextColor(0);
+      doc.setFontSize(11);
+      y += 6;
+    }
+    y += 2;
+  }
+
+  if (history.dailyTotals.length > 0) {
+    autoTable(doc, {
+      head: [
+        [
+          "Date",
+          "Payments",
+          "Total repaid that day",
+          ...(history.customerName ? ["Total before", "Total after"] : []),
+        ],
+      ],
+      body: history.dailyTotals.map((d) => [
+        formatDate(d.date),
+        String(d.paymentCount),
+        formatAmount(d.totalRepaid),
+        ...(history.customerName
+          ? [
+              d.customerTotalBeforeFirstPayment != null
+                ? formatAmount(d.customerTotalBeforeFirstPayment)
+                : "—",
+              d.customerTotalAfterLastPayment != null
+                ? formatAmount(d.customerTotalAfterLastPayment)
+                : "—",
+            ]
+          : []),
+      ]),
+      startY: y,
+      margin: { left: margin, right: margin },
+      theme: "grid",
+      styles: { fontSize: 10, cellPadding: 2.5 },
+      headStyles: { fillColor: [17, 50, 100], halign: "left", fontSize: 10 },
+    });
+    const meta = (doc as unknown as { lastAutoTable?: { finalY: number } }).lastAutoTable;
+    y = (meta?.finalY ?? y) + 8;
+  }
+
+  if (history.repayments.length === 0) {
+    doc.text("No detailed repayments recorded yet.", margin, y);
+  } else {
+    autoTable(doc, {
+      head: [
+        [
+          "Paid at",
+          "Customer",
+          "Debt date",
+          "Debt before",
+          "Amount paid",
+          "Debt after",
+          "Total before",
+          "Total after",
+          "Recorded by",
+        ],
+      ],
+      body: history.repayments.map((r) => [
+        formatDateTime(r.paidAt),
+        r.customerName,
+        formatDate(r.debtCreatedAt),
+        formatAmount(r.debtBalanceBefore),
+        formatAmount(r.paymentAmount),
+        formatAmount(r.debtBalanceAfter),
+        formatAmount(r.customerTotalBefore),
+        formatAmount(r.customerTotalAfter),
+        r.recordedByName ?? "—",
+      ]),
+      startY: y,
+      margin: { left: margin, right: margin },
+      theme: "grid",
+      styles: { fontSize: 9.5, cellPadding: 2.2 },
+      headStyles: { fillColor: [17, 50, 100], halign: "left", fontSize: 10 },
+    });
+  }
+
+  const pageHeight = doc.internal.pageSize.getHeight();
+  doc.setFontSize(8);
+  doc.setTextColor(120);
+  doc.text(
+    `${appName} — Debt Repayment Statement · Generated ${formatDateTime(new Date())}`,
+    margin,
+    pageHeight - 6
+  );
+  doc.setTextColor(0);
+  return doc;
+}
+
+export function downloadDebtRepaymentStatementPdf(
+  history: CustomerDebtRepaymentHistoryResponse,
+  opts: DebtRepaymentStatementPdfOptions = {}
+): void {
+  const doc = generateDebtRepaymentStatementPdf(history, opts);
+  const slug = (history.customerName ?? opts.branchName ?? "repayments")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 28) || "repayments";
+  const stamp = new Date().toISOString().slice(0, 10);
+  doc.save(`debt-repayments-${slug}-${stamp}.pdf`);
 }
 

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { Provider } from "react-redux";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -9,11 +9,39 @@ import orgContextReducer from "@/store/slices/orgContextSlice";
 import cartReducer from "@/store/slices/cartSlice";
 import { ToastProvider } from "@/contexts/ToastContext";
 import { DebtsAndExpensesPage } from "./DebtsAndExpensesPage";
+import * as debtsApi from "@/api/debts";
 
 // Mock APIs called by DebtsAndExpensesPage
 vi.mock("@/api/debts", () => ({
   fetchDebts: vi.fn().mockResolvedValue({ content: [], totalElements: 0, totalPages: 1 }),
   fetchGroupedDebts: vi.fn().mockResolvedValue([]),
+  fetchDebtRepaymentHistory: vi.fn().mockResolvedValue({
+    branchId: "branch-1",
+    customerName: "Chris",
+    customerPhone: null,
+    debtId: null,
+    totalOriginal: 0,
+    totalRepaid: 0,
+    currentOutstanding: 0,
+    trackedRepaid: 0,
+    untrackedLegacyRepaid: 0,
+    dailyTotals: [],
+    repayments: [],
+  }),
+  fetchBranchDebtRepayments: vi.fn().mockResolvedValue({
+    branchId: "branch-1",
+    customerName: null,
+    customerPhone: null,
+    debtId: null,
+    totalOriginal: 0,
+    totalRepaid: 0,
+    currentOutstanding: 0,
+    trackedRepaid: 0,
+    untrackedLegacyRepaid: 0,
+    dailyTotals: [],
+    repayments: [],
+  }),
+  fetchDebtPendingTotal: vi.fn().mockResolvedValue({ totalPending: 0 }),
   createDebt: vi.fn().mockResolvedValue({}),
   updateDebt: vi.fn().mockResolvedValue({}),
   cancelDebt: vi.fn().mockResolvedValue({}),
@@ -159,6 +187,307 @@ describe("DebtsAndExpensesPage tab persistence", () => {
     expect(incurredByInput).toBeInTheDocument();
     // Default preset list sorted: "Cashier", "Manager", "Owner"
     expect(incurredByInput.value).toBe("Cashier");
+  });
+});
+
+describe("DebtsAndExpensesPage debt repayment history", () => {
+  beforeEach(() => {
+    sessionStorage.clear();
+    localStorage.clear();
+    vi.clearAllMocks();
+  });
+
+  it("opens repayment history drawer from a settled debt row and toggles single-debt scope", async () => {
+    const settledDebt: debtsApi.CustomerDebtResponse = {
+      id: "debt-1",
+      customerId: "cust-1",
+      customerName: "Chris",
+      customerPhone: null,
+      saleId: null,
+      amount: 400,
+      amountSettled: 400,
+      outstanding: 0,
+      currency: "KES",
+      dueDate: null,
+      status: "CLOSED",
+      notes: null,
+      issuedBy: "Brayo",
+      createdByStaffUserId: "staff-1",
+      createdAt: "2026-12-14T10:00:00Z",
+    };
+    vi.mocked(debtsApi.fetchDebts).mockResolvedValue({
+      content: [settledDebt],
+      totalElements: 1,
+      totalPages: 1,
+      size: 20,
+      number: 0,
+      first: true,
+      last: true,
+    });
+    vi.mocked(debtsApi.fetchBranchDebtRepayments).mockResolvedValue({
+      branchId: "branch-1",
+      customerName: "Chris",
+      customerPhone: null,
+      debtId: null,
+      totalOriginal: 1000,
+      totalRepaid: 400,
+      currentOutstanding: 600,
+      trackedRepaid: 400,
+      untrackedLegacyRepaid: 0,
+      dailyTotals: [
+        {
+          date: "2026-12-15",
+          totalRepaid: 400,
+          paymentCount: 1,
+          customerTotalBeforeFirstPayment: 1000,
+          customerTotalAfterLastPayment: 600,
+        },
+      ],
+      repayments: [
+        {
+          id: "rep-1",
+          paymentBatchId: "batch-1",
+          debtId: "debt-1",
+          customerId: "cust-1",
+          customerName: "Chris",
+          customerPhone: null,
+          settlementMode: "SINGLE",
+          paymentAmount: 400,
+          debtOriginalAmount: 400,
+          debtBalanceBefore: 400,
+          debtBalanceAfter: 0,
+          customerTotalBefore: 1000,
+          customerTotalAfter: 600,
+          currency: "KES",
+          paidAt: "2026-12-15T11:00:00Z",
+          paidDate: "2026-12-15",
+          recordedByStaffUserId: "staff-1",
+          recordedByName: "cashier1",
+          debtCreatedAt: "2026-12-14T10:00:00Z",
+          debtNotes: null,
+          notes: null,
+        },
+      ],
+    });
+    vi.mocked(debtsApi.fetchDebtRepaymentHistory).mockResolvedValue({
+      branchId: "branch-1",
+      customerName: "Chris",
+      customerPhone: null,
+      debtId: "debt-1",
+      totalOriginal: 400,
+      totalRepaid: 400,
+      currentOutstanding: 0,
+      trackedRepaid: 400,
+      untrackedLegacyRepaid: 0,
+      dailyTotals: [
+        {
+          date: "2026-12-15",
+          totalRepaid: 400,
+          paymentCount: 1,
+          customerTotalBeforeFirstPayment: 1000,
+          customerTotalAfterLastPayment: 600,
+        },
+      ],
+      repayments: [
+        {
+          id: "rep-1",
+          paymentBatchId: "batch-1",
+          debtId: "debt-1",
+          customerId: "cust-1",
+          customerName: "Chris",
+          customerPhone: null,
+          settlementMode: "SINGLE",
+          paymentAmount: 400,
+          debtOriginalAmount: 400,
+          debtBalanceBefore: 400,
+          debtBalanceAfter: 0,
+          customerTotalBefore: 1000,
+          customerTotalAfter: 600,
+          currency: "KES",
+          paidAt: "2026-12-15T11:00:00Z",
+          paidDate: "2026-12-15",
+          recordedByStaffUserId: "staff-1",
+          recordedByName: "cashier1",
+          debtCreatedAt: "2026-12-14T10:00:00Z",
+          debtNotes: null,
+          notes: null,
+        },
+      ],
+    });
+
+    renderPage({}, "/debts?tab=debts");
+
+    const historyBtn = await screen.findByTitle(/view repayment history/i);
+    fireEvent.click(historyBtn);
+
+    await waitFor(() => {
+      expect(screen.getByText(/repayment history — chris/i)).toBeInTheDocument();
+      expect(screen.getByText(/original total/i)).toBeInTheDocument();
+      expect(screen.getByText(/current balance/i)).toBeInTheDocument();
+    });
+    expect(debtsApi.fetchBranchDebtRepayments).toHaveBeenCalledWith(
+      "test-token",
+      "org-1",
+      "branch-1",
+      { customerName: "Chris" }
+    );
+
+    const singleDebtBtn = screen.getByRole("button", { name: /this debt only/i });
+    fireEvent.click(singleDebtBtn);
+
+    await waitFor(() => {
+      expect(debtsApi.fetchDebtRepaymentHistory).toHaveBeenCalledWith(
+        "test-token",
+        "org-1",
+        "branch-1",
+        "debt-1"
+      );
+    });
+  });
+
+  it("switches to Repayment tab immediately after Debts and shows daily repayment totals", async () => {
+    vi.mocked(debtsApi.fetchBranchDebtRepayments).mockResolvedValue({
+      branchId: "branch-1",
+      customerName: null,
+      customerPhone: null,
+      debtId: null,
+      totalOriginal: 0,
+      totalRepaid: 500,
+      currentOutstanding: 500,
+      trackedRepaid: 500,
+      untrackedLegacyRepaid: 0,
+      dailyTotals: [
+        {
+          date: "2026-12-15",
+          totalRepaid: 500,
+          paymentCount: 1,
+          customerTotalBeforeFirstPayment: null,
+          customerTotalAfterLastPayment: null,
+        },
+      ],
+      repayments: [
+        {
+          id: "rep-2",
+          paymentBatchId: "batch-2",
+          debtId: "debt-2",
+          customerId: "cust-1",
+          customerName: "Chris",
+          customerPhone: null,
+          settlementMode: "BULK_BY_NAME",
+          paymentAmount: 500,
+          debtOriginalAmount: 1000,
+          debtBalanceBefore: 1000,
+          debtBalanceAfter: 500,
+          customerTotalBefore: 1000,
+          customerTotalAfter: 500,
+          currency: "KES",
+          paidAt: "2026-12-15T12:00:00Z",
+          paidDate: "2026-12-15",
+          recordedByStaffUserId: "staff-1",
+          recordedByName: "cashier1",
+          debtCreatedAt: "2026-12-14T10:00:00Z",
+          debtNotes: null,
+          notes: null,
+        },
+      ],
+    });
+
+    renderPage({}, "/debts?tab=debts");
+
+    const tabs = await screen.findAllByRole("tab");
+    expect(tabs.map((t) => t.textContent?.trim())).toEqual([
+      "Expenses",
+      "Debts",
+      "Repayment",
+      "Utilities",
+    ]);
+
+    const repaymentTab = screen.getByRole("tab", { name: /^repayment$/i });
+    fireEvent.click(repaymentTab);
+
+    await waitFor(() => {
+      expect(screen.getByText("Chris")).toBeInTheDocument();
+    });
+    expect(screen.queryByText(/daily repaid:/i)).not.toBeInTheDocument();
+    const countBadge = screen.getByLabelText("1 items");
+    expect(countBadge.parentElement).toHaveTextContent(/15\/12\/2026.*ksh\s*500/i);
+    const headers = screen.getAllByRole("columnheader").map((th) => th.textContent?.trim());
+    expect(headers).toEqual([
+      "No.",
+      "Customer",
+      "Paid on",
+      "Debt date",
+      "Debt before",
+      "Repaid",
+      "Debt after",
+      "Total before",
+      "Total after",
+      "Recorded by",
+    ]);
+    const rowCells = screen.getAllByRole("cell").map((td) => td.textContent?.trim());
+    expect(rowCells[0]).toBe("1");
+    expect(rowCells[1]).toBe("Chris");
+    expect(rowCells[2]).toBe("15/12/2026");
+    expect(screen.getByText(/^total repaid$/i)).toBeInTheDocument();
+  });
+
+  it("paginates repayments with a default page size of 10", async () => {
+    const repayments = Array.from({ length: 12 }, (_, i) => ({
+      id: `rep-${i + 1}`,
+      paymentBatchId: `batch-${i + 1}`,
+      debtId: `debt-${i + 1}`,
+      customerId: `cust-${i + 1}`,
+      customerName: `Customer ${i + 1}`,
+      customerPhone: null,
+      settlementMode: "SINGLE" as const,
+      paymentAmount: 100,
+      debtOriginalAmount: 200,
+      debtBalanceBefore: 200,
+      debtBalanceAfter: 100,
+      customerTotalBefore: 200,
+      customerTotalAfter: 100,
+      currency: "KES",
+      paidAt: "2026-12-15T12:00:00Z",
+      paidDate: "2026-12-15",
+      recordedByStaffUserId: "staff-1",
+      recordedByName: "cashier1",
+      debtCreatedAt: "2026-12-14T10:00:00Z",
+      debtNotes: null,
+      notes: null,
+    }));
+
+    vi.mocked(debtsApi.fetchBranchDebtRepayments).mockResolvedValue({
+      branchId: "branch-1",
+      customerName: null,
+      customerPhone: null,
+      debtId: null,
+      totalOriginal: 2400,
+      totalRepaid: 1200,
+      currentOutstanding: 1200,
+      trackedRepaid: 1200,
+      untrackedLegacyRepaid: 0,
+      dailyTotals: [],
+      repayments,
+    });
+
+    renderPage({}, "/debts?tab=repayment");
+
+    await waitFor(() => {
+      expect(screen.getByText("Customer 1")).toBeInTheDocument();
+    });
+    expect(screen.getByText("Customer 10")).toBeInTheDocument();
+    expect(screen.queryByText("Customer 11")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Items per page")).toHaveValue("10 / pg");
+
+    const nextPageBtn = screen.getByRole("button", { name: "Next page" });
+    fireEvent.click(nextPageBtn);
+
+    await waitFor(() => {
+      expect(screen.getByText("Customer 11")).toBeInTheDocument();
+      expect(screen.getByText("Customer 12")).toBeInTheDocument();
+    });
+    expect(screen.getAllByRole("cell")[0]).toHaveTextContent("11");
+    expect(screen.queryByText("Customer 1")).not.toBeInTheDocument();
   });
 });
 

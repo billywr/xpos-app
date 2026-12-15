@@ -981,6 +981,100 @@ class CustomerDebtOperatorControllerIT extends AbstractIntegrationTest {
         .andExpect(status().isNotFound());
   }
 
+  @Test
+  void repaymentHistoryTracksBeforeAfterTotalsAcrossSingleAndBulkSettlements() throws Exception {
+    UUID orgId = createOrg();
+    UUID businessId = createBusiness(orgId);
+    UUID branchId = createBranch(orgId, businessId);
+    UUID staffUserId = createStaffUser(orgId);
+    assignStaffToBranch(orgId, staffUserId, branchId);
+
+    UUID chrisA = createCustomerNamed(orgId, "Chris");
+    UUID chrisB = createCustomerNamed(orgId, "Chris");
+    UUID debt1 = createDebtForCustomer(orgId, branchId, chrisA, 400, "2026-04-21T10:00:00Z");
+    UUID debt2 = createDebtForCustomer(orgId, branchId, chrisB, 600, "2026-05-21T10:00:00Z");
+
+    // 1. Single-debt partial repayment of 150 on debt1 (customer total 1000 -> 850)
+    mockMvc
+        .perform(
+            post("/api/v1/operator/orgs/"
+                    + orgId
+                    + "/branches/"
+                    + branchId
+                    + "/debts/"
+                    + debt1
+                    + "/settle")
+                .with(operatorJwt())
+                .contentType(APPLICATION_JSON)
+                .content("{\"paymentAmount\":150}"))
+        .andExpect(status().isOk());
+
+    // 2. Bulk lump-sum repayment by name of 350 across remaining 850 (250 on debt1, 100 on debt2)
+    mockMvc
+        .perform(
+            post("/api/v1/operator/orgs/"
+                    + orgId
+                    + "/branches/"
+                    + branchId
+                    + "/debts/settle-bulk-by-name")
+                .with(operatorJwt())
+                .contentType(APPLICATION_JSON)
+                .content("{\"customerName\":\"Chris\",\"paymentAmount\":350}"))
+        .andExpect(status().isOk());
+
+    // 3. Per-debt history for debt1
+    mockMvc
+        .perform(
+            get("/api/v1/operator/orgs/"
+                    + orgId
+                    + "/branches/"
+                    + branchId
+                    + "/debts/"
+                    + debt1
+                    + "/repayments")
+                .with(operatorJwt()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.customerName").value("Chris"))
+        .andExpect(jsonPath("$.totalOriginal").value(400.0))
+        .andExpect(jsonPath("$.totalRepaid").value(400.0))
+        .andExpect(jsonPath("$.currentOutstanding").value(0.0))
+        .andExpect(jsonPath("$.repayments.length()").value(2));
+
+    // 4. Customer statement history for Chris across both customer rows
+    mockMvc
+        .perform(
+            get("/api/v1/operator/orgs/"
+                    + orgId
+                    + "/branches/"
+                    + branchId
+                    + "/debts/repayments?customerName=Chris")
+                .with(operatorJwt()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.totalOriginal").value(1000.0))
+        .andExpect(jsonPath("$.totalRepaid").value(500.0))
+        .andExpect(jsonPath("$.currentOutstanding").value(500.0))
+        .andExpect(jsonPath("$.trackedRepaid").value(500.0))
+        .andExpect(jsonPath("$.untrackedLegacyRepaid").value(0.0))
+        .andExpect(jsonPath("$.dailyTotals.length()").value(1))
+        .andExpect(jsonPath("$.dailyTotals[0].totalRepaid").value(500.0))
+        .andExpect(jsonPath("$.dailyTotals[0].paymentCount").value(2))
+        .andExpect(jsonPath("$.dailyTotals[0].customerTotalBeforeFirstPayment").value(1000.0))
+        .andExpect(jsonPath("$.dailyTotals[0].customerTotalAfterLastPayment").value(500.0))
+        .andExpect(jsonPath("$.repayments.length()").value(3));
+
+    // 5. Org scoping: other org cannot view this branch's repayments
+    UUID otherOrgId = createOrg();
+    mockMvc
+        .perform(
+            get("/api/v1/operator/orgs/"
+                    + otherOrgId
+                    + "/branches/"
+                    + branchId
+                    + "/debts/repayments")
+                .with(operatorJwt()))
+        .andExpect(status().isNotFound());
+  }
+
   private UUID createOrg() throws Exception {
     String body =
         objectMapper.writeValueAsString(new OrgCreateRequest("Debt Test Org " + UUID.randomUUID()));

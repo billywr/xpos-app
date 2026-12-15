@@ -12,6 +12,8 @@ export { Modal, ModalFooter } from "./Modal";
 export type { ModalProps, ModalFooterProps } from "./Modal";
 export { DateInput } from "./DateInput";
 export type { DateInputProps } from "./DateInput";
+export { DayStepperButton } from "./DayStepperButton";
+export type { DayStepperButtonProps } from "./DayStepperButton";
 export { FormLabel } from "./FormLabel";
 export { PageTransition } from "./PageTransition";
 export { LoadingIndicator } from "./LoadingIndicator";

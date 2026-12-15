@@ -39,17 +39,19 @@ import {
   tableEmptyCell,
   tableCard,
   DateInput,
+  DayStepperButton,
 } from "@/components/ui";
 import { cn } from "@/utils/cn";
 import { getApiErrorMessage, getApiErrorRequestId } from "@/utils/apiError";
 import { formatCurrency, formatAmount } from "@/utils/formatCurrency";
 import { formatQty } from "@/utils/formatQuantity";
+import { getDayOffsetLabel } from "@/utils/formatDate";
 import { useToast } from "@/contexts/ToastContext";
 import { formatDurationMs } from "@/utils/actionDuration";
 import { invalidateInventoryQueries } from "@/utils/invalidateInventoryQueries";
 import { downloadItemsPdf } from "@/utils/itemsPdf";
 import { Link } from "react-router-dom";
-import { Plus, PackagePlus, Trash2, Pencil, RotateCcw, Download, Loader2, ChevronLeft, ChevronRight, X, Coins, Package } from "lucide-react";
+import { Plus, PackagePlus, Trash2, Pencil, RotateCcw, Download, Loader2, X, Coins, Package } from "lucide-react";
 import { useNavVisibilityContextOrNull } from "@/contexts/NavVisibilityContext";
 import { useFormCustomization } from "@/contexts/FormCustomizationContext";
 import { useTableCustomization } from "@/contexts/TableCustomizationContext";
@@ -192,14 +194,7 @@ function formatLocalDate(d: Date): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
-export function getDayOffsetLabel(offset: number, now: Date = new Date()): string {
-  if (offset <= 0) return "Today";
-  if (offset === 1) return "Yesterday";
-  const target = new Date(now.getFullYear(), now.getMonth(), now.getDate() - offset);
-  const dayName = target.toLocaleDateString("en-US", { weekday: "short" });
-  const monthDay = target.toLocaleDateString("en-US", { month: "short", day: "numeric" });
-  return `${dayName}, ${monthDay}`;
-}
+export { getDayOffsetLabel };
 
 export function isReceiptInDateRange(
   receivedAtIso: string,
@@ -1642,70 +1637,19 @@ export function GoodsReceiptPage({
             <div className="flex flex-wrap items-center gap-1.5 shrink-0">
               {PRESET_OPTIONS.map((p) => {
                 if (p.key === "today") {
-                  const isSelected = activePreset === "today";
                   return (
-                    <div
+                    <DayStepperButton
                       key="today"
-                      className={cn(
-                        "inline-flex items-center rounded-lg border overflow-hidden transition-colors w-[132px] shrink-0 justify-between",
-                        isSelected
-                          ? "border-primary-600 bg-primary-600 text-white shadow-sm dark:border-primary-500 dark:bg-primary-500"
-                          : "border border-slate-200 bg-white text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
-                      )}
-                    >
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handlePrevDay();
-                        }}
-                        title="Previous day (yesterday, day before...)"
-                        aria-label="Previous day"
-                        className={cn(
-                          "flex h-7 w-6 shrink-0 items-center justify-center transition-colors",
-                          isSelected
-                            ? "bg-black/25 text-white hover:bg-black/40 active:bg-black/50 border-r border-black/15 dark:bg-black/35 dark:hover:bg-black/50 dark:border-white/20"
-                            : "bg-slate-100 text-slate-600 hover:bg-slate-200 hover:text-slate-900 border-r border-slate-200 dark:bg-slate-700 dark:text-slate-300 dark:hover:bg-slate-600 dark:hover:text-white dark:border-slate-600"
-                        )}
-                      >
-                        <ChevronLeft className="h-3.5 w-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setActivePreset("today");
-                          setTodayOffset(0);
-                          setPage(0);
-                        }}
-                        className={cn(
-                          "flex-1 h-7 min-w-0 px-1 text-center text-xs font-semibold whitespace-nowrap transition-colors flex items-center justify-center",
-                          isSelected
-                            ? "hover:bg-black/10 dark:hover:bg-white/10"
-                            : "hover:bg-slate-50 hover:text-slate-900 dark:hover:bg-slate-700/50 dark:hover:text-white"
-                        )}
-                      >
-                        {getDayOffsetLabel(todayOffset)}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleNextDay();
-                        }}
-                        disabled={todayOffset <= 0}
-                        title={todayOffset > 0 ? "Next day" : undefined}
-                        aria-label="Next day"
-                        className={cn(
-                          "flex h-7 w-6 shrink-0 items-center justify-center transition-colors",
-                          isSelected
-                            ? "bg-black/25 text-white hover:bg-black/40 active:bg-black/50 border-l border-black/15 dark:bg-black/35 dark:hover:bg-black/50 dark:border-white/20"
-                            : "bg-slate-100 text-slate-600 hover:bg-slate-200 hover:text-slate-900 border-l border-slate-200 dark:bg-slate-700 dark:text-slate-300 dark:hover:bg-slate-600 dark:hover:text-white dark:border-slate-600",
-                          todayOffset <= 0 && "opacity-25 pointer-events-none"
-                        )}
-                      >
-                        <ChevronRight className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
+                      dayOffset={todayOffset}
+                      selected={activePreset === "today"}
+                      onPrevDay={handlePrevDay}
+                      onNextDay={handleNextDay}
+                      onSelectToday={() => {
+                        setActivePreset("today");
+                        setTodayOffset(0);
+                        setPage(0);
+                      }}
+                    />
                   );
                 }
 

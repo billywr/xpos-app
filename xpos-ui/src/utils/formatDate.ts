@@ -115,3 +115,33 @@ export function formatDateInput(
   const day = String(d.getDate()).padStart(2, "0");
   return `${year}-${month}-${day}`;
 }
+
+/**
+ * Returns a local Date shifted back by `offset` days (clamped to >= 0, i.e. not in the future).
+ */
+export function getDateForDayOffset(
+  offset: number,
+  now: Date = new Date()
+): Date {
+  const safeOffset = Math.max(0, offset);
+  return new Date(now.getFullYear(), now.getMonth(), now.getDate() - safeOffset);
+}
+
+/**
+ * Returns a concise label for a backward day offset from Today:
+ * 0 -> "Today", 1 -> "Yesterday", >= 2 -> "Mon, Dec 14".
+ */
+export function getDayOffsetLabel(
+  offset: number,
+  now: Date = new Date()
+): string {
+  if (offset <= 0) return "Today";
+  if (offset === 1) return "Yesterday";
+  const target = getDateForDayOffset(offset, now);
+  const dayName = target.toLocaleDateString("en-US", { weekday: "short" });
+  const monthDay = target.toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+  });
+  return `${dayName}, ${monthDay}`;
+}

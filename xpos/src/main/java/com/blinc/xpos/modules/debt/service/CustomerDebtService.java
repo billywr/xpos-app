@@ -2,6 +2,7 @@ package com.blinc.xpos.modules.debt.service;
 
 import com.blinc.xpos.modules.debt.domain.CustomerDebt;
 import com.blinc.xpos.modules.debt.dto.CustomerDebtBulkSettleResult;
+import com.blinc.xpos.modules.debt.dto.CustomerDebtRepaymentHistoryResult;
 import java.time.Instant;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
@@ -89,4 +90,19 @@ public interface CustomerDebtService {
       java.util.List<com.blinc.xpos.common.constants.enums.CustomerDebtStatus> statuses,
       Instant fromInstant,
       Instant toInstant);
+
+  /** Repayment history for a single debt, including daily totals and customer context. */
+  CustomerDebtRepaymentHistoryResult getDebtRepaymentHistory(
+      UUID orgId, UUID branchId, UUID debtId);
+
+  /**
+   * Repayment history for a branch, optionally filtered by customer name and/or date range
+   * (inclusive [fromDate, toDate] in branch timezone).
+   */
+  CustomerDebtRepaymentHistoryResult getBranchRepaymentHistory(
+      UUID orgId,
+      UUID branchId,
+      String customerName,
+      java.time.LocalDate fromDate,
+      java.time.LocalDate toDate);
 }

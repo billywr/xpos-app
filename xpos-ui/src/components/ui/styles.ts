@@ -58,6 +58,7 @@ export const statChipTones = {
   expense: "border-l-4 border-l-rose-500 stat-chip--expense",
   sales: "border-l-4 border-l-emerald-500 stat-chip--sales",
   neutral: "border-l-4 border-l-slate-400 stat-chip--neutral",
+  primary: "border-l-4 border-l-primary-500 stat-chip--primary",
 } as const;
 
 export const statChipLabelTones = {
@@ -65,6 +66,7 @@ export const statChipLabelTones = {
   expense: "text-xs font-medium text-rose-700 dark:text-rose-400",
   sales: "text-xs font-medium text-emerald-700 dark:text-emerald-400",
   neutral: "text-xs font-medium text-slate-600 dark:text-slate-400",
+  primary: "text-xs font-medium text-primary-600 dark:text-primary-400",
 } as const;
 
 export const statChipValueTones = {
@@ -72,6 +74,7 @@ export const statChipValueTones = {
   expense: "text-lg font-bold tabular-nums text-slate-900 sm:text-2xl dark:text-white",
   sales: "text-lg font-bold tabular-nums text-slate-900 sm:text-2xl dark:text-white",
   neutral: "text-lg font-bold tabular-nums text-slate-900 sm:text-2xl dark:text-white",
+  primary: "text-lg font-bold tabular-nums text-slate-900 sm:text-2xl dark:text-white",
 } as const;
 
 export const modalOverlay =

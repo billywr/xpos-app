@@ -1,6 +1,9 @@
 package com.blinc.xpos.api.v1.operator;
 
 import com.blinc.xpos.api.v1.operator.dto.CustomerDebtCreateRequest;
+import com.blinc.xpos.api.v1.operator.dto.CustomerDebtDailyRepaymentDto;
+import com.blinc.xpos.api.v1.operator.dto.CustomerDebtRepaymentHistoryResponse;
+import com.blinc.xpos.api.v1.operator.dto.CustomerDebtRepaymentResponse;
 import com.blinc.xpos.api.v1.operator.dto.CustomerDebtResponse;
 import com.blinc.xpos.api.v1.operator.dto.CustomerDebtUpdateRequest;
 import com.blinc.xpos.api.v1.operator.dto.DebtBulkSettleAllocationLineDto;
@@ -12,8 +15,11 @@ import com.blinc.xpos.common.constants.enums.CustomerDebtStatus;
 import com.blinc.xpos.common.security.CurrentPrincipalResolver;
 import com.blinc.xpos.common.web.paging.PageRequestFactory;
 import com.blinc.xpos.modules.debt.domain.CustomerDebt;
+import com.blinc.xpos.modules.debt.domain.CustomerDebtRepayment;
 import com.blinc.xpos.modules.debt.dto.CustomerDebtBulkSettleAllocation;
 import com.blinc.xpos.modules.debt.dto.CustomerDebtBulkSettleResult;
+import com.blinc.xpos.modules.debt.dto.CustomerDebtDailyRepaymentSummary;
+import com.blinc.xpos.modules.debt.dto.CustomerDebtRepaymentHistoryResult;
 import com.blinc.xpos.modules.debt.service.CustomerDebtService;
 import com.blinc.xpos.modules.debt.service.DebtUpdateInput;
 import com.blinc.xpos.modules.organization.service.StaffAuthorizationService;
@@ -234,6 +240,31 @@ public class CustomerDebtOperatorController {
         .toList();
   }
 
+  @GetMapping("/debts/{debtId}/repayments")
+  public CustomerDebtRepaymentHistoryResponse listDebtRepayments(
+      @PathVariable UUID orgId, @PathVariable UUID branchId, @PathVariable UUID debtId) {
+    staffAuthorizationService.requireStaffUserForBranch(
+        orgId, branchId, principalResolver.require().iamUserId());
+    return toRepaymentHistoryResponse(
+        customerDebtService.getDebtRepaymentHistory(orgId, branchId, debtId));
+  }
+
+  @GetMapping("/debts/repayments")
+  public CustomerDebtRepaymentHistoryResponse listBranchRepayments(
+      @PathVariable UUID orgId,
+      @PathVariable UUID branchId,
+      @RequestParam(required = false) String customerName,
+      @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
+          LocalDate fromDate,
+      @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
+          LocalDate toDate) {
+    staffAuthorizationService.requireStaffUserForBranch(
+        orgId, branchId, principalResolver.require().iamUserId());
+    return toRepaymentHistoryResponse(
+        customerDebtService.getBranchRepaymentHistory(
+            orgId, branchId, customerName, fromDate, toDate));
+  }
+
   private static List<CustomerDebtStatus> parseStatuses(List<String> status) {
     if (status == null || status.isEmpty()) {
       return null;
@@ -310,5 +341,61 @@ public class CustomerDebtOperatorController {
         allocation.outstandingBefore(),
         allocation.outstandingAfter(),
         statusToApi(allocation.status()));
+  }
+
+  private static CustomerDebtRepaymentHistoryResponse toRepaymentHistoryResponse(
+      CustomerDebtRepaymentHistoryResult result) {
+    List<CustomerDebtDailyRepaymentDto> daily =
+        result.dailyTotals().stream().map(CustomerDebtOperatorController::toDailyDto).toList();
+    List<CustomerDebtRepaymentResponse> items =
+        result.repayments().stream().map(r -> toRepaymentResponse(r, result.branchZone())).toList();
+    return new CustomerDebtRepaymentHistoryResponse(
+        result.branchId(),
+        result.customerName(),
+        result.customerPhone(),
+        result.debtId(),
+        result.totalOriginal(),
+        result.totalRepaid(),
+        result.currentOutstanding(),
+        result.trackedRepaid(),
+        result.untrackedLegacyRepaid(),
+        daily,
+        items);
+  }
+
+  private static CustomerDebtDailyRepaymentDto toDailyDto(CustomerDebtDailyRepaymentSummary s) {
+    return new CustomerDebtDailyRepaymentDto(
+        s.date(),
+        s.totalRepaid(),
+        s.paymentCount(),
+        s.customerTotalBeforeFirstPayment(),
+        s.customerTotalAfterLastPayment());
+  }
+
+  private static CustomerDebtRepaymentResponse toRepaymentResponse(
+      CustomerDebtRepayment r, java.time.ZoneId zone) {
+    CustomerDebt d = r.getDebt();
+    return new CustomerDebtRepaymentResponse(
+        r.getId(),
+        r.getPaymentBatchId(),
+        d.getId(),
+        r.getCustomer().getId(),
+        r.getCustomer().getName(),
+        r.getCustomer().getPhone(),
+        r.getSettlementMode(),
+        r.getPaymentAmount(),
+        d.getAmount(),
+        r.getDebtBalanceBefore(),
+        r.getDebtBalanceAfter(),
+        r.getCustomerTotalBefore(),
+        r.getCustomerTotalAfter(),
+        r.getCurrency(),
+        r.getPaidAt(),
+        r.getPaidAt().atZone(zone).toLocalDate(),
+        r.getRecordedBy().getId(),
+        r.getRecordedBy().getUsername(),
+        d.getCreatedAt(),
+        d.getNotes(),
+        r.getNotes());
   }
 }

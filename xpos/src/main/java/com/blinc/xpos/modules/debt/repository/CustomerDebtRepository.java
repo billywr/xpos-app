@@ -235,4 +235,33 @@ public interface CustomerDebtRepository
       @Param("branchId") UUID branchId,
       @Param("asOfDate") java.time.LocalDate asOfDate,
       Pageable pageable);
+
+  @Query(
+      """
+      select coalesce(sum(d.amount - d.amountSettled), 0) from CustomerDebt d
+      join d.customer c
+      where d.org.id = :orgId and d.branch.id = :branchId
+      and lower(trim(c.name)) = lower(trim(:customerName))
+      and d.status in (
+          com.blinc.xpos.common.constants.enums.CustomerDebtStatus.OPEN,
+          com.blinc.xpos.common.constants.enums.CustomerDebtStatus.PARTIAL)
+      """)
+  BigDecimal sumPendingOutstandingByCustomerName(
+      @Param("orgId") UUID orgId,
+      @Param("branchId") UUID branchId,
+      @Param("customerName") String customerName);
+
+  @Query(
+      """
+      select d from CustomerDebt d
+      join fetch d.customer c
+      where d.org.id = :orgId and d.branch.id = :branchId
+      and lower(trim(c.name)) = lower(trim(:customerName))
+      and d.status <> com.blinc.xpos.common.constants.enums.CustomerDebtStatus.CANCELLED
+      order by d.createdAt desc
+      """)
+  List<CustomerDebt> findNonCancelledByCustomerNameAndBranch(
+      @Param("orgId") UUID orgId,
+      @Param("branchId") UUID branchId,
+      @Param("customerName") String customerName);
 }

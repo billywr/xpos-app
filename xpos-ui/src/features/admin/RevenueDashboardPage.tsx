@@ -21,7 +21,7 @@ import { fetchRecurringUtilities } from "@/api/recurringUtilities";
 import { getApiErrorMessage } from "@/utils/apiError";
 import { formatCurrency, formatPercent, formatAmount } from "@/utils/formatCurrency";
 import { formatMonthYear } from "@/features/operator/UtilitiesTabPanel";
-import { formatDate } from "@/utils/formatDate";
+import { formatDate, getDateForDayOffset } from "@/utils/formatDate";
 import { cn } from "@/utils/cn";
 import {
   TrendingUp,
@@ -36,7 +36,7 @@ import {
   Loader2,
 } from "lucide-react";
 import { SearchableSelect } from "@/components/SearchableSelect";
-import { DateInput, CountBadge } from "@/components/ui";
+import { DateInput, CountBadge, DayStepperButton } from "@/components/ui";
 import { Modal } from "@/components/ui/Modal";
 import { useToast } from "@/contexts/ToastContext";
 
@@ -93,11 +93,15 @@ type PresetRange =
   | "lastYear"
   | "custom";
 
-function getRangeDates(preset: PresetRange): { start: string; end: string } {
+function getRangeDates(
+  preset: PresetRange,
+  dayOffset: number = 0
+): { start: string; end: string } {
   const now = new Date();
   const today = formatLocalDate(now);
   if (preset === "today") {
-    return { start: today, end: today };
+    const targetDay = formatLocalDate(getDateForDayOffset(dayOffset, now));
+    return { start: targetDay, end: targetDay };
   }
 
   const dayOfWeek = now.getDay();
@@ -217,6 +221,7 @@ export function RevenueDashboardPage() {
   const toast = useToast();
   const token = useAppSelector(selectToken);
   const [activePreset, setActivePreset] = useState<PresetRange>("today");
+  const [todayOffset, setTodayOffset] = useState<number>(0);
   const initialDates = useMemo(() => getRangeDates("today"), []);
   const {
     selectedOrgId,
@@ -341,13 +346,39 @@ export function RevenueDashboardPage() {
     }
   }, [selectedOrgId, selectedBranchId, startDate, endDate, submittedRange]);
 
+  const applyTodayOffset = (nextOffset: number) => {
+    const clamped = Math.max(0, nextOffset);
+    setActivePreset("today");
+    setTodayOffset(clamped);
+    const r = getRangeDates("today", clamped);
+    setStartDate(r.start);
+    setEndDate(r.end);
+    if ((selectedOrgId && selectedBranchId) || submittedRange) {
+      setSubmittedRange({ start: r.start, end: r.end });
+    }
+  };
+
+  const handlePrevDay = () => {
+    applyTodayOffset(activePreset === "today" ? todayOffset + 1 : 1);
+  };
+
+  const handleNextDay = () => {
+    if (todayOffset <= 0) return;
+    applyTodayOffset(todayOffset - 1);
+  };
+
+  const handleSelectToday = () => {
+    applyTodayOffset(0);
+  };
+
   const handleSelectPreset = (preset: PresetRange) => {
     setActivePreset(preset);
+    setTodayOffset(0);
     if (preset !== "custom") {
-      const r = getRangeDates(preset);
+      const r = getRangeDates(preset, 0);
       setStartDate(r.start);
       setEndDate(r.end);
-      if (selectedOrgId && selectedBranchId) {
+      if ((selectedOrgId && selectedBranchId) || submittedRange) {
         setSubmittedRange({ start: r.start, end: r.end });
       }
     }
@@ -355,6 +386,7 @@ export function RevenueDashboardPage() {
 
   const handleStartDateChange = (newStart: string) => {
     setActivePreset("custom");
+    setTodayOffset(0);
     if (endDate && newStart && newStart > endDate) {
       setStartDate(newStart);
       setEndDate(newStart);
@@ -375,6 +407,7 @@ export function RevenueDashboardPage() {
 
   const handleEndDateChange = (newEnd: string) => {
     setActivePreset("custom");
+    setTodayOffset(0);
     if (startDate && newEnd && newEnd < startDate) {
       setStartDate(newEnd);
       setEndDate(newEnd);
@@ -652,6 +685,18 @@ export function RevenueDashboardPage() {
             { key: "custom", label: "Custom" },
           ] as const
         ).map((p) => {
+          if (p.key === "today") {
+            return (
+              <DayStepperButton
+                key="today"
+                dayOffset={todayOffset}
+                selected={activePreset === "today"}
+                onPrevDay={handlePrevDay}
+                onNextDay={handleNextDay}
+                onSelectToday={handleSelectToday}
+              />
+            );
+          }
           const isSelected = activePreset === p.key;
           return (
             <button

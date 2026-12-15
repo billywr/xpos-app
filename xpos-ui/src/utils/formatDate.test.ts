@@ -1,5 +1,11 @@
 import { describe, it, expect } from "vitest";
-import { formatDate, formatDateTime, formatDateInput } from "./formatDate";
+import {
+  formatDate,
+  formatDateTime,
+  formatDateInput,
+  getDateForDayOffset,
+  getDayOffsetLabel,
+} from "./formatDate";
 
 describe("formatDate", () => {
   it("formats ISO date string (YYYY-MM-DD) into dd/mm/yyyy without timezone shift", () => {
@@ -57,5 +63,23 @@ describe("formatDateInput", () => {
   it("returns empty string on null or invalid", () => {
     expect(formatDateInput(null)).toBe("");
     expect(formatDateInput("invalid")).toBe("");
+  });
+});
+
+describe("getDateForDayOffset & getDayOffsetLabel", () => {
+  const fixedNow = new Date(2026, 11, 15, 13, 40, 0); // Tue, Dec 15, 2026
+
+  it("shifts dates backwards and clamps negative offsets to today", () => {
+    expect(formatDateInput(getDateForDayOffset(0, fixedNow))).toBe("2026-12-15");
+    expect(formatDateInput(getDateForDayOffset(-3, fixedNow))).toBe("2026-12-15");
+    expect(formatDateInput(getDateForDayOffset(1, fixedNow))).toBe("2026-12-14");
+    expect(formatDateInput(getDateForDayOffset(15, fixedNow))).toBe("2026-11-30");
+  });
+
+  it("formats labels for Today, Yesterday, and older dates", () => {
+    expect(getDayOffsetLabel(0, fixedNow)).toBe("Today");
+    expect(getDayOffsetLabel(-1, fixedNow)).toBe("Today");
+    expect(getDayOffsetLabel(1, fixedNow)).toBe("Yesterday");
+    expect(getDayOffsetLabel(2, fixedNow)).toBe("Sun, Dec 13");
   });
 });

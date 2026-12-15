@@ -14,12 +14,14 @@ import {
 import { selectToken, selectUsername } from "@/store/selectors/authSelectors";
 import {
   selectOrgId,
+  selectOrgName,
   selectBranchId,
   selectBranchName,
 } from "@/store/selectors/orgContextSelectors";
 import {
   fetchDebts,
   fetchGroupedDebts,
+  fetchBranchDebtRepayments,
   createDebt,
   updateDebt,
   cancelDebt,
@@ -49,6 +51,7 @@ import { PageHeader } from "@/components/PageHeader";
 import {
   Pagination,
   ConfirmDialog,
+  CountBadge,
   SortableTableHead,
   TableRowNumberHead,
   TableRowNumberCell,
@@ -73,7 +76,11 @@ import {
 } from "@/utils/allocateCustomerDebtPayment";
 import { useTableSort } from "@/hooks/useTableSort";
 import { sortTableRows } from "@/utils/tableSort";
-import { downloadDebtsPdf, downloadGroupedDebtsPdf } from "@/utils/debtsPdf";
+import {
+  downloadDebtsPdf,
+  downloadDebtRepaymentStatementPdf,
+  downloadGroupedDebtsPdf,
+} from "@/utils/debtsPdf";
 import { downloadExpensesPdf, downloadGroupedExpensesPdf } from "@/utils/expensesPdf";
 import { recordedAtToCreatedAt, todayInputValue } from "@/utils/recordedAt";
 import {
@@ -102,10 +109,12 @@ import {
   Check,
   X,
   Building2,
+  History,
 } from "lucide-react";
 import { AdminTabList, AdminTabPanel } from "@/components/ui/AdminTabs";
 import { SearchableSelect } from "@/components/SearchableSelect";
 import { UtilitiesTabPanel } from "./UtilitiesTabPanel";
+import { DebtRepaymentHistoryDrawer } from "./DebtRepaymentHistoryDrawer";
 // ---------------------------------------------------------------------------
 // Shared date helpers (same as StandardStockCountSheetPage)
 // ---------------------------------------------------------------------------
@@ -149,6 +158,7 @@ function earliestDebtDateStr(debts: CustomerDebtResponse[]): string | null {
 // ---------------------------------------------------------------------------
 
 const DEFAULT_DEBTS_PAGE_SIZE = 20;
+const DEFAULT_REPAYMENTS_PAGE_SIZE = 10;
 
 interface BorrowedLineDraft {
   itemId: string;
@@ -377,8 +387,8 @@ function RecordedDateFilters(props: {
 // Tab type
 // ---------------------------------------------------------------------------
 
-type TabId = "utilities" | "debts" | "expenses";
-const VALID_DEBT_EXPENSE_TABS: readonly TabId[] = ["expenses", "debts", "utilities"] as const;
+type TabId = "utilities" | "debts" | "repayment" | "expenses";
+const VALID_DEBT_EXPENSE_TABS: readonly TabId[] = ["expenses", "debts", "repayment", "utilities"] as const;
 
 // ---------------------------------------------------------------------------
 // Main page component
@@ -400,6 +410,7 @@ export function DebtsAndExpensesPage({
   const token = useAppSelector(selectToken);
   const keycloakUsername = useAppSelector(selectUsername);
   const contextOrgId = useAppSelector(selectOrgId);
+  const orgName = useAppSelector(selectOrgName);
   const contextBranchId = useAppSelector(selectBranchId);
   const contextBranchName = useAppSelector(selectBranchName);
 
@@ -528,6 +539,18 @@ export function DebtsAndExpensesPage({
   );
 
   const [debtGroupBy, setDebtGroupBy] = useState<DebtGroupByOption>("none");
+  const [repaymentSearchQuery, setRepaymentSearchQuery] = useState("");
+  const [repaymentsPage, setRepaymentsPage] = useState(0);
+  const [repaymentsPageSize, setRepaymentsPageSize] = usePageSizeState(
+    "repayments-panel",
+    DEFAULT_REPAYMENTS_PAGE_SIZE,
+    [10, 20, 50, 100]
+  );
+  const [historyDrawer, setHistoryDrawer] = useState<{
+    open: boolean;
+    customerName: string;
+    initialDebt: CustomerDebtResponse | null;
+  }>({ open: false, customerName: "", initialDebt: null });
 
   // -----------------------------------------------------------------------
   // Expenses state
@@ -642,6 +665,36 @@ export function DebtsAndExpensesPage({
         toDate: effectiveToDate,
       }),
     enabled: Boolean(token && orgId && branchId && dateRangeReady && debtGroupBy !== "none"),
+  });
+
+  const {
+    data: branchRepaymentsData,
+    isLoading: branchRepaymentsLoading,
+    isFetching: branchRepaymentsFetching,
+    isError: branchRepaymentsIsError,
+    error: branchRepaymentsError,
+    refetch: refetchBranchRepayments,
+  } = useQuery({
+    queryKey: [
+      "branch-debt-repayments",
+      token,
+      orgId,
+      branchId,
+      effectiveFromDate,
+      effectiveToDate,
+    ],
+    queryFn: () =>
+      fetchBranchDebtRepayments(token, orgId!, branchId!, {
+        fromDate: effectiveFromDate,
+        toDate: effectiveToDate,
+      }),
+    enabled: Boolean(
+      token &&
+        orgId &&
+        branchId &&
+        dateRangeReady &&
+        tab === "repayment"
+    ),
   });
 
   const issuedBySelectOptions = useMemo(() => {
@@ -973,6 +1026,8 @@ export function DebtsAndExpensesPage({
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["operator-debts"] });
       queryClient.invalidateQueries({ queryKey: [PENDING_TOTAL_QUERY_KEY] });
+      queryClient.invalidateQueries({ queryKey: ["debt-repayment-history"] });
+      queryClient.invalidateQueries({ queryKey: ["branch-debt-repayments"] });
       setClearDialogDebt(null);
       toast.success("Debt cleared.", { title: "Customer debt" });
     },
@@ -997,6 +1052,8 @@ export function DebtsAndExpensesPage({
     onSuccess: (result) => {
       queryClient.invalidateQueries({ queryKey: ["operator-debts"] });
       queryClient.invalidateQueries({ queryKey: [PENDING_TOTAL_QUERY_KEY] });
+      queryClient.invalidateQueries({ queryKey: ["debt-repayment-history"] });
+      queryClient.invalidateQueries({ queryKey: ["branch-debt-repayments"] });
       setSettleFormOpen(false);
       setSettlingDebt(null);
       setSettlingCustomerName("");
@@ -1023,6 +1080,8 @@ export function DebtsAndExpensesPage({
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["operator-debts"] });
       queryClient.invalidateQueries({ queryKey: [PENDING_TOTAL_QUERY_KEY] });
+      queryClient.invalidateQueries({ queryKey: ["debt-repayment-history"] });
+      queryClient.invalidateQueries({ queryKey: ["branch-debt-repayments"] });
       setSettleFormOpen(false);
       setSettlingDebt(null);
       setSettlingCustomerName("");
@@ -1115,6 +1174,61 @@ export function DebtsAndExpensesPage({
   }, [debtsAll, debts]);
   const [debtSearchQuery, setDebtSearchQuery] = useState("");
   const debtSearchActive = debtSearchQuery.trim().length > 0;
+  const filteredBranchRepayments = useMemo(() => {
+    const list = branchRepaymentsData?.repayments ?? [];
+    if (!repaymentSearchQuery.trim()) return list;
+    return filterRowsBySearch(
+      list,
+      repaymentSearchQuery,
+      (r) => `${r.customerName} ${r.recordedByName ?? ""} ${r.debtNotes ?? ""}`
+    );
+  }, [branchRepaymentsData?.repayments, repaymentSearchQuery]);
+
+  const branchRepaymentDailyTotals = useMemo(() => {
+    const map = new Map<
+      string,
+      { date: string; totalRepaid: number; batches: Set<string> }
+    >();
+    for (const r of filteredBranchRepayments) {
+      let entry = map.get(r.paidDate);
+      if (!entry) {
+        entry = { date: r.paidDate, totalRepaid: 0, batches: new Set() };
+        map.set(r.paidDate, entry);
+      }
+      entry.totalRepaid += Number(r.paymentAmount ?? 0);
+      entry.batches.add(r.paymentBatchId);
+    }
+    return Array.from(map.values())
+      .map((e) => ({
+        date: e.date,
+        totalRepaid: e.totalRepaid,
+        paymentCount: e.batches.size,
+      }))
+      .sort((a, b) => b.date.localeCompare(a.date));
+  }, [filteredBranchRepayments]);
+
+  const branchRepaymentsTotalInRange = useMemo(
+    () =>
+      filteredBranchRepayments.reduce(
+        (sum, r) => sum + Number(r.paymentAmount ?? 0),
+        0
+      ),
+    [filteredBranchRepayments]
+  );
+
+  useEffect(() => {
+    setRepaymentsPage(0);
+  }, [effectiveFromDate, effectiveToDate, orgId, branchId]);
+
+  const repaymentsTotalPages = Math.max(
+    1,
+    Math.ceil(filteredBranchRepayments.length / repaymentsPageSize)
+  );
+  const safeRepaymentsPage = Math.min(repaymentsPage, repaymentsTotalPages - 1);
+  const pagedBranchRepayments = useMemo(() => {
+    const start = safeRepaymentsPage * repaymentsPageSize;
+    return filteredBranchRepayments.slice(start, start + repaymentsPageSize);
+  }, [filteredBranchRepayments, safeRepaymentsPage, repaymentsPageSize]);
   const filteredDebts = useMemo(
     () =>
       debtSearchActive
@@ -1423,6 +1537,25 @@ export function DebtsAndExpensesPage({
 
   const canRecordPayment = (d: CustomerDebtResponse) =>
     d.status === "OPEN" || d.status === "PARTIAL";
+
+  const canViewRepaymentHistory = (d: CustomerDebtResponse) =>
+    d.status !== "CANCELLED";
+
+  const openDebtHistory = (d: CustomerDebtResponse) => {
+    setHistoryDrawer({
+      open: true,
+      customerName: d.customerName,
+      initialDebt: d,
+    });
+  };
+
+  const openCustomerHistory = (customerName: string) => {
+    setHistoryDrawer({
+      open: true,
+      customerName,
+      initialDebt: null,
+    });
+  };
 
   const canEditDebt = (d: CustomerDebtResponse) =>
     (d.status === "OPEN" || d.status === "PARTIAL") && Number(d.amountSettled ?? 0) === 0;
@@ -1860,6 +1993,7 @@ export function DebtsAndExpensesPage({
           tabs={[
             { id: "expenses", label: "Expenses", icon: Receipt, enabled: true },
             { id: "debts", label: "Debts", icon: HandCoins, enabled: true },
+            { id: "repayment", label: "Repayment", icon: History, enabled: true },
             { id: "utilities", label: "Utilities", icon: Building2, enabled: true },
           ]}
           activeTab={tab}
@@ -1888,6 +2022,28 @@ export function DebtsAndExpensesPage({
                 <span>Add utility</span>
               </button>
             </>
+          ) : tab === "repayment" ? (
+            filteredBranchRepayments.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (!branchRepaymentsData) return;
+                  downloadDebtRepaymentStatementPdf(
+                    {
+                      ...branchRepaymentsData,
+                      repayments: filteredBranchRepayments,
+                    },
+                    { branchName, orgName }
+                  );
+                }}
+                className="hidden xl:inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 shadow-sm transition hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+                title={`Download debt repayments from ${dateRangeLabel}`}
+                aria-label="Download"
+              >
+                <FileDown className="h-4 w-4" />
+                <span className="hidden sm:inline">Download</span>
+              </button>
+            )
           ) : tab === "debts" ? (
             <>
               {(debtGroupBy !== "none"
@@ -2126,6 +2282,11 @@ export function DebtsAndExpensesPage({
                                 <th className={`${debtsTableCustom.densityStyles.th} text-left font-semibold text-slate-700 dark:text-slate-300`}>
                                   Balance
                                 </th>
+                                {debtGroupBy === "customer" && (
+                                  <th className={`${debtsTableCustom.densityStyles.th} text-left font-semibold text-slate-700 dark:text-slate-300`}>
+                                    Actions
+                                  </th>
+                                )}
                               </>
                             ) : (
                               debtsTableCustom.visibleColumns.map((col, colIdx) => {
@@ -2193,6 +2354,18 @@ export function DebtsAndExpensesPage({
                                 <td className={`${debtsTableCustom.densityStyles.td} text-left font-bold tabular-nums text-red-600 dark:text-red-400`}>
                                   {formatAmount(group.totalOutstanding)}
                                 </td>
+                                {debtGroupBy === "customer" && (
+                                  <td className={debtsTableCustom.densityStyles.td}>
+                                    <button
+                                      type="button"
+                                      onClick={() => openCustomerHistory(group.groupLabel)}
+                                      className="inline-flex items-center gap-1 rounded p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-800 sm:p-1.5 dark:text-slate-400 dark:hover:bg-slate-600 dark:hover:text-white"
+                                      title={`View repayment history for ${group.groupLabel}`}
+                                    >
+                                      <History className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+                                    </button>
+                                  </td>
+                                )}
                               </tr>
                             ))
                           ) : (
@@ -2467,29 +2640,33 @@ export function DebtsAndExpensesPage({
                                     case "actions":
                                       return (
                                         <td key={col.key} className={tdBase}>
-                                          {canRecordPayment(d) ? (
-                                            <div className="flex flex-wrap justify-start gap-1">
+                                          <div className="flex flex-wrap justify-start gap-1">
+                                            {canRecordPayment(d) && (
                                               <button type="button" onClick={() => openSettleForm(d)} className="rounded p-1 text-emerald-600 hover:bg-emerald-50 sm:p-1.5 dark:text-emerald-400 dark:hover:bg-emerald-900/30" title="Record payment">
                                                 <Banknote className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
                                               </button>
-                                              {canEditDebt(d) && (
-                                                <button type="button" onClick={() => openDebtEditForm(d)} className="rounded p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-700 sm:p-1.5 dark:text-slate-400 dark:hover:bg-slate-600 dark:hover:text-slate-200" title="Edit customer debt">
-                                                  <Pencil className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
-                                                </button>
-                                              )}
-                                              {canClearDebt(d) && (
-                                                <button type="button" onClick={() => setClearDialogDebt(d)} className="rounded p-1 text-slate-500 hover:bg-red-50 hover:text-red-600 sm:p-1.5 dark:text-slate-400 dark:hover:bg-red-900/30 dark:hover:text-red-400" title="Clear debt">
-                                                  <XCircle className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
-                                                </button>
-                                              )}
-                                            </div>
-                                          ) : (
-                                            canClearDebt(d) && (
+                                            )}
+                                            {canViewRepaymentHistory(d) && (
+                                              <button
+                                                type="button"
+                                                onClick={() => openDebtHistory(d)}
+                                                className="rounded p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-700 sm:p-1.5 dark:text-slate-400 dark:hover:bg-slate-600 dark:hover:text-slate-200"
+                                                title="View repayment history"
+                                              >
+                                                <History className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+                                              </button>
+                                            )}
+                                            {canRecordPayment(d) && canEditDebt(d) && (
+                                              <button type="button" onClick={() => openDebtEditForm(d)} className="rounded p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-700 sm:p-1.5 dark:text-slate-400 dark:hover:bg-slate-600 dark:hover:text-slate-200" title="Edit customer debt">
+                                                <Pencil className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+                                              </button>
+                                            )}
+                                            {canClearDebt(d) && (
                                               <button type="button" onClick={() => setClearDialogDebt(d)} className="rounded p-1 text-slate-500 hover:bg-red-50 hover:text-red-600 sm:p-1.5 dark:text-slate-400 dark:hover:bg-red-900/30 dark:hover:text-red-400" title="Clear debt">
                                                 <XCircle className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
                                               </button>
-                                            )
-                                          )}
+                                            )}
+                                          </div>
                                         </td>
                                       );
                                     default:
@@ -2537,6 +2714,209 @@ export function DebtsAndExpensesPage({
                       ? () => setDebtBreakdownOpen(true)
                       : undefined
                   }
+                />
+              </div>
+            </>
+          )}
+        </AdminTabPanel>
+      )}
+
+      {/* ================================================================= */}
+      {/* REPAYMENT TAB                                                     */}
+      {/* ================================================================= */}
+      {tab === "repayment" && (
+        <AdminTabPanel panelId="debts-expenses-panel-repayment" tabId="debts-expenses-tab-repayment">
+          {(activeDebtsBootstrapLoading || !dateRangeReady) && (
+            <div className="flex items-center justify-center py-16">
+              <Loader2 className="h-10 w-10 animate-spin text-primary-500" />
+            </div>
+          )}
+
+          {!activeDebtsBootstrapLoading && dateRangeReady && (
+            <>
+              <div className="mb-4 flex flex-col gap-1">
+                <div className="flex w-full flex-wrap items-center justify-between gap-3 sm:gap-4">
+                  <TableSearchInput
+                    value={repaymentSearchQuery}
+                    onChange={(v) => {
+                      setRepaymentSearchQuery(v);
+                      setRepaymentsPage(0);
+                    }}
+                    placeholder="Search repayments…"
+                    className="w-full sm:flex-1 sm:max-w-xs lg:max-w-sm [&>input]:sm:max-w-none"
+                  />
+                  <div className="flex flex-wrap items-center gap-2 sm:gap-3 shrink-0">
+                    {branchRepaymentDailyTotals.length > 0 && (
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {branchRepaymentDailyTotals.map((day) => (
+                          <span
+                            key={day.date}
+                            className="inline-flex items-center gap-1.5 rounded-full border border-primary-200 bg-primary-50 px-2.5 py-1 text-xs font-medium text-primary-800 dark:border-primary-500/30 dark:bg-primary-500/10 dark:text-primary-300"
+                          >
+                            <span>{formatDate(day.date)}</span>
+                            <span className="font-bold tabular-nums">
+                              {formatCurrency(day.totalRepaid)}
+                            </span>
+                            <CountBadge
+                              count={day.paymentCount}
+                              variant="primary"
+                              size="sm"
+                              className="dark:bg-primary-500/20 dark:border dark:border-primary-500/40 dark:text-primary-300"
+                            />
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                    <div className="hidden xl:flex items-center shrink-0">
+                      <RecordedDateFilters
+                        fromDate={fromDate}
+                        toDate={toDate}
+                        onRecordedDate={onRecordedDate}
+                        onFromDateChange={setFromDate}
+                        onToDateChange={setToDate}
+                        onOnRecordedDateChange={handleOnRecordedDateChange}
+                        onClearOnRecordedDate={clearOnRecordedDate}
+                      />
+                    </div>
+                  </div>
+                </div>
+                {onRecordedDate ? (
+                  <p className="hidden xl:block text-xs text-slate-500 dark:text-slate-400">
+                    Showing repayments recorded on {onRecordedDate}
+                  </p>
+                ) : null}
+              </div>
+
+              <div className="flex min-h-0 flex-1 flex-col rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-800">
+                {branchRepaymentsLoading ? (
+                  <div className="flex items-center justify-center py-16">
+                    <Loader2 className="h-8 w-8 animate-spin text-primary-500" />
+                  </div>
+                ) : branchRepaymentsIsError ? (
+                  <div className="p-6 text-sm text-red-600 dark:text-red-400">
+                    {getApiErrorMessage(branchRepaymentsError)}
+                  </div>
+                ) : filteredBranchRepayments.length === 0 ? (
+                  <div className="flex flex-col items-center justify-center py-16">
+                    <History className="h-12 w-12 text-slate-400 dark:text-slate-500" />
+                    <p className="mt-4 text-slate-500 dark:text-slate-400">
+                      No detailed debt repayments recorded in this date range.
+                    </p>
+                  </div>
+                ) : (
+                  <>
+                    <div className="relative min-h-0 flex-1 overflow-auto">
+                      <table className="w-full min-w-full divide-y divide-slate-200 dark:divide-slate-600 xl:min-w-[920px]">
+                        <thead className="bg-slate-50 dark:bg-slate-700">
+                          <tr>
+                            <TableRowNumberHead className={`${tableRowNoHead} ${debtsTableCustom.densityStyles.th}`} />
+                            <th className={`${debtsTableCustom.densityStyles.th} text-left font-semibold text-slate-700 dark:text-slate-300`}>
+                              Customer
+                            </th>
+                            <th className={`${debtsTableCustom.densityStyles.th} text-left font-semibold text-slate-700 dark:text-slate-300`}>
+                              Paid on
+                            </th>
+                            <th className={`${debtsTableCustom.densityStyles.th} text-left font-semibold text-slate-700 dark:text-slate-300`}>
+                              Debt date
+                            </th>
+                            <th className={`${debtsTableCustom.densityStyles.th} text-left font-semibold text-slate-700 dark:text-slate-300`}>
+                              Debt before
+                            </th>
+                            <th className={`${debtsTableCustom.densityStyles.th} text-left font-semibold text-slate-700 dark:text-slate-300`}>
+                              Repaid
+                            </th>
+                            <th className={`${debtsTableCustom.densityStyles.th} text-left font-semibold text-slate-700 dark:text-slate-300`}>
+                              Debt after
+                            </th>
+                            <th className={`${debtsTableCustom.densityStyles.th} text-left font-semibold text-slate-700 dark:text-slate-300`}>
+                              Total before
+                            </th>
+                            <th className={`${debtsTableCustom.densityStyles.th} text-left font-semibold text-slate-700 dark:text-slate-300`}>
+                              Total after
+                            </th>
+                            <th className={`${debtsTableCustom.densityStyles.th} text-left font-semibold text-slate-700 dark:text-slate-300`}>
+                              Recorded by
+                            </th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-200 dark:divide-slate-600">
+                          {pagedBranchRepayments.map((r, idx) => (
+                            <tr
+                              key={r.id}
+                              className={`${tableBodyRow} ${debtsTableCustom.zebraStriping && idx % 2 === 1 ? tableBodyRowZebra : ""}`}
+                            >
+                              <TableRowNumberCell
+                                className={`${tableRowNoCell} ${debtsTableCustom.densityStyles.td}`}
+                                page={safeRepaymentsPage}
+                                pageSize={repaymentsPageSize}
+                                indexInPage={idx}
+                              />
+                              <td className={`${debtsTableCustom.densityStyles.td} font-bold text-slate-900 dark:text-white`}>
+                                <button
+                                  type="button"
+                                  onClick={() => openCustomerHistory(r.customerName)}
+                                  className="text-left hover:text-primary-600 hover:underline dark:hover:text-primary-400"
+                                  title={`View full repayment statement for ${r.customerName}`}
+                                >
+                                  {r.customerName}
+                                </button>
+                              </td>
+                              <td className={`${debtsTableCustom.densityStyles.td} whitespace-nowrap text-slate-700 dark:text-slate-300`}>
+                                {formatDate(r.paidDate || r.paidAt)}
+                              </td>
+                              <td className={`${debtsTableCustom.densityStyles.td} text-slate-600 dark:text-slate-400`}>
+                                {formatDate(r.debtCreatedAt)}
+                              </td>
+                              <td className={`${debtsTableCustom.densityStyles.td} tabular-nums text-slate-600 dark:text-slate-400`}>
+                                {formatAmount(r.debtBalanceBefore)}
+                              </td>
+                              <td className={`${debtsTableCustom.densityStyles.td} font-bold tabular-nums text-emerald-600 dark:text-emerald-400`}>
+                                {formatAmount(r.paymentAmount)}
+                              </td>
+                              <td className={`${debtsTableCustom.densityStyles.td} font-semibold tabular-nums text-slate-800 dark:text-slate-200`}>
+                                {formatAmount(r.debtBalanceAfter)}
+                              </td>
+                              <td className={`${debtsTableCustom.densityStyles.td} tabular-nums text-slate-600 dark:text-slate-400`}>
+                                {formatAmount(r.customerTotalBefore)}
+                              </td>
+                              <td className={`${debtsTableCustom.densityStyles.td} font-semibold tabular-nums text-slate-900 dark:text-white`}>
+                                {formatAmount(r.customerTotalAfter)}
+                              </td>
+                              <td className={`${debtsTableCustom.densityStyles.td} text-slate-600 dark:text-slate-400`}>
+                                {r.recordedByName ?? "—"}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                    {filteredBranchRepayments.length > 0 && (
+                      <Pagination
+                        page={safeRepaymentsPage}
+                        size={repaymentsPageSize}
+                        totalElements={filteredBranchRepayments.length}
+                        onPageChange={setRepaymentsPage}
+                        onSizeChange={(s) => {
+                          setRepaymentsPageSize(s);
+                          setStoredTablePageSize(s, "repayments-panel");
+                          setRepaymentsPage(0);
+                        }}
+                        storageKey="repayments-panel"
+                        sizeOptions={[10, 20, 50, 100]}
+                        onRefresh={() => void refetchBranchRepayments()}
+                        isRefreshing={branchRepaymentsFetching}
+                      />
+                    )}
+                  </>
+                )}
+              </div>
+
+              <div className="mt-3 flex flex-col items-end gap-1">
+                <StatChip
+                  label="Total repaid"
+                  value={formatCurrency(branchRepaymentsTotalInRange)}
+                  tone="primary"
+                  className="min-w-[min(100%,17rem)] max-w-full shrink-0"
                 />
               </div>
             </>
@@ -3737,6 +4117,22 @@ export function DebtsAndExpensesPage({
             </div>
           </div>
         </div>
+      )}
+
+      {orgId && branchId && (
+        <DebtRepaymentHistoryDrawer
+          open={historyDrawer.open}
+          onClose={() =>
+            setHistoryDrawer({ open: false, customerName: "", initialDebt: null })
+          }
+          token={token}
+          orgId={orgId}
+          branchId={branchId}
+          branchName={branchName}
+          orgName={orgName}
+          customerName={historyDrawer.customerName}
+          initialDebt={historyDrawer.initialDebt}
+        />
       )}
     </div>
   );

@@ -220,3 +220,82 @@ export async function fetchGroupedDebts(
     { token }
   );
 }
+
+export interface CustomerDebtRepaymentResponse {
+  id: string;
+  paymentBatchId: string;
+  debtId: string;
+  customerId: string;
+  customerName: string;
+  customerPhone: string | null;
+  settlementMode: string;
+  paymentAmount: number;
+  debtOriginalAmount: number;
+  debtBalanceBefore: number;
+  debtBalanceAfter: number;
+  customerTotalBefore: number;
+  customerTotalAfter: number;
+  currency: string;
+  paidAt: string;
+  paidDate: string;
+  recordedByStaffUserId: string;
+  recordedByName: string;
+  debtCreatedAt: string;
+  debtNotes: string | null;
+  notes: string | null;
+}
+
+export interface CustomerDebtDailyRepaymentDto {
+  date: string;
+  totalRepaid: number;
+  paymentCount: number;
+  customerTotalBeforeFirstPayment: number | null;
+  customerTotalAfterLastPayment: number | null;
+}
+
+export interface CustomerDebtRepaymentHistoryResponse {
+  branchId: string;
+  customerName: string | null;
+  customerPhone: string | null;
+  debtId: string | null;
+  totalOriginal: number;
+  totalRepaid: number;
+  currentOutstanding: number;
+  trackedRepaid: number;
+  untrackedLegacyRepaid: number;
+  dailyTotals: CustomerDebtDailyRepaymentDto[];
+  repayments: CustomerDebtRepaymentResponse[];
+}
+
+export async function fetchDebtRepaymentHistory(
+  token: string | null,
+  orgId: string,
+  branchId: string,
+  debtId: string
+): Promise<CustomerDebtRepaymentHistoryResponse> {
+  return apiFetch<CustomerDebtRepaymentHistoryResponse>(
+    `/api/v1/operator/orgs/${orgId}/branches/${branchId}/debts/${debtId}/repayments`,
+    { token }
+  );
+}
+
+export async function fetchBranchDebtRepayments(
+  token: string | null,
+  orgId: string,
+  branchId: string,
+  params?: {
+    customerName?: string;
+    fromDate?: string;
+    toDate?: string;
+  }
+): Promise<CustomerDebtRepaymentHistoryResponse> {
+  const search = new URLSearchParams();
+  if (params?.customerName?.trim()) search.set("customerName", params.customerName.trim());
+  if (params?.fromDate) search.set("fromDate", params.fromDate);
+  if (params?.toDate) search.set("toDate", params.toDate);
+  const qs = search.toString();
+  return apiFetch<CustomerDebtRepaymentHistoryResponse>(
+    `/api/v1/operator/orgs/${orgId}/branches/${branchId}/debts/repayments${qs ? `?${qs}` : ""}`,
+    { token }
+  );
+}

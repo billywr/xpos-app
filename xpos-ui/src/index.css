@@ -584,6 +584,10 @@
   border-left-color: var(--tone-neutral) !important;
   border-left-width: 4px !important;
 }
+.stat-chip--primary {
+  border-left-color: var(--accent-500, #0ea5e9) !important;
+  border-left-width: 4px !important;
+}
 
 html {
   background-color: var(--app-bg-start, #f0f7fc);
