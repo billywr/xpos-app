@@ -136,7 +136,7 @@ export function StockHealthSection({
                     <th className="pb-2 font-medium">On hand</th>
                     <th className="pb-2 font-medium">Sold (period)</th>
                     <th className="pb-2 font-medium">Status</th>
-                    <th className="pb-2 font-medium text-right">Action</th>
+                    <th className="pb-1.5 font-medium text-left">Action</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-700/40">
@@ -176,7 +176,7 @@ export function StockHealthSection({
                             {isOut ? "Out of stock" : "Low stock"}
                           </span>
                         </td>
-                        <td className="py-2.5 text-right">
+                        <td className="py-1.5 text-left">
                           <Link
                             to="/admin/inventory"
                             className="font-medium text-primary-600 hover:underline dark:text-primary-400"

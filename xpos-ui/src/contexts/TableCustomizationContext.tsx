@@ -31,22 +31,22 @@ export function computeDensityStyles(density: TableDensity): TableDensityStyles 
   switch (density) {
     case "compact":
       return {
-        th: "px-3 py-2 text-left text-sm font-semibold tracking-normal text-slate-700 sm:text-base dark:text-slate-300",
-        td: "px-3 py-1.5 text-sm text-slate-600 sm:text-base dark:text-slate-400",
-        tdNum: "px-3 py-1.5 text-right text-sm tabular-nums text-slate-600 sm:text-base dark:text-slate-400",
+        th: "px-3 py-1 text-left text-sm font-semibold tracking-normal text-slate-700 sm:text-base dark:text-slate-300",
+        td: "px-3 py-1 text-sm text-slate-600 sm:text-base dark:text-slate-400",
+        tdNum: "px-3 py-1 text-left text-sm tabular-nums text-slate-600 sm:text-base dark:text-slate-400",
       };
     case "spacious":
       return {
-        th: "px-6 py-4 text-left text-xl font-semibold tracking-normal text-slate-700 sm:text-2xl dark:text-slate-300",
-        td: "px-6 py-3.5 text-xl text-slate-600 sm:text-2xl dark:text-slate-400",
-        tdNum: "px-6 py-3.5 text-right text-xl tabular-nums text-slate-600 sm:text-2xl dark:text-slate-400",
+        th: "px-6 py-2.5 text-left text-xl font-semibold tracking-normal text-slate-700 sm:text-2xl dark:text-slate-300",
+        td: "px-6 py-2 text-xl text-slate-600 sm:text-2xl dark:text-slate-400",
+        tdNum: "px-6 py-2 text-left text-xl tabular-nums text-slate-600 sm:text-2xl dark:text-slate-400",
       };
     case "comfortable":
     default:
       return {
-        th: "px-4 py-3 text-left text-lg font-semibold tracking-normal text-slate-700 sm:px-6 sm:py-3 sm:text-xl dark:text-slate-300",
-        td: "px-4 py-2 text-lg text-slate-600 sm:px-6 sm:py-2.5 sm:text-xl dark:text-slate-400",
-        tdNum: "px-4 py-2 text-right text-lg tabular-nums text-slate-600 sm:px-6 sm:py-2.5 sm:text-xl dark:text-slate-400",
+        th: "px-4 py-1.5 text-left text-lg font-semibold tracking-normal text-slate-700 sm:px-6 sm:py-2 sm:text-xl dark:text-slate-300",
+        td: "px-4 py-1 text-lg text-slate-600 sm:px-6 sm:py-1.5 sm:text-xl dark:text-slate-400",
+        tdNum: "px-4 py-1 text-left text-lg tabular-nums text-slate-600 sm:px-6 sm:py-1.5 sm:text-xl dark:text-slate-400",
       };
   }
 }

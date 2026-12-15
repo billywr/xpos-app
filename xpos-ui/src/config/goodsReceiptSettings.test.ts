@@ -10,6 +10,8 @@ import {
   STOCK_RECEIPT_SHOW_LIMIT_KEY,
   STOCK_RECEIPT_QTY_PRESETS,
   DEFAULT_KEG_RECEIPT_QTY,
+  KEG_STOCK_RECEIPT_MAX_QTY,
+  getEffectiveStockReceiptMaxQty,
   isKegItem,
 } from "./goodsReceiptSettings";
 
@@ -161,6 +163,29 @@ describe("goodsReceiptSettings", () => {
 
     it("has DEFAULT_KEG_RECEIPT_QTY set to 50", () => {
       expect(DEFAULT_KEG_RECEIPT_QTY).toBe("50");
+    });
+
+    it("has KEG_STOCK_RECEIPT_MAX_QTY set to 150", () => {
+      expect(KEG_STOCK_RECEIPT_MAX_QTY).toBe(150);
+    });
+  });
+
+  describe("getEffectiveStockReceiptMaxQty", () => {
+    it("allows up to 150 for keg items when global maxQty is lower", () => {
+      expect(getEffectiveStockReceiptMaxQty(99, { name: "KEG" })).toBe(150);
+      expect(getEffectiveStockReceiptMaxQty(99, { name: "Senator Keg" })).toBe(150);
+      expect(getEffectiveStockReceiptMaxQty(100, { name: "Tusker Keg" })).toBe(150);
+    });
+
+    it("preserves higher configured maxQty for keg items", () => {
+      expect(getEffectiveStockReceiptMaxQty(200, { name: "KEG" })).toBe(200);
+      expect(getEffectiveStockReceiptMaxQty(500, { sku: "KEG-01" })).toBe(500);
+    });
+
+    it("uses configured maxQty for non-keg items", () => {
+      expect(getEffectiveStockReceiptMaxQty(99, { name: "Tusker Lager" })).toBe(99);
+      expect(getEffectiveStockReceiptMaxQty(200, { name: "Tusker Lager" })).toBe(200);
+      expect(getEffectiveStockReceiptMaxQty(99, null)).toBe(99);
     });
   });
 });

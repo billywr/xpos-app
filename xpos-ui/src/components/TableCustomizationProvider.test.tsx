@@ -133,7 +133,7 @@ describe("TableCustomizationProvider", () => {
     });
 
     expect(result.current.density).toBe("compact");
-    expect(result.current.densityStyles.th).toContain("py-2");
+    expect(result.current.densityStyles.th).toContain("py-1");
     expect(result.current.pageSize).toBe(50);
     expect(result.current.showRowNumbers).toBe(false);
     expect(result.current.zebraStriping).toBe(false);

@@ -379,7 +379,14 @@ public class StdStockCountServiceImpl implements StdStockCountService {
                         && lastSavedAt.isBefore(stockAddedAt))
                     || (recordedSales.signum() > 0
                         && closing.add(recordedSales).compareTo(opening) == 0));
+        Instant priorActivityAt = carryForward.latestPriorActivityAt(itemId, businessDate);
+        boolean isStaleAfterPriorEdit =
+            recordedSales.signum() == 0
+                && priorActivityAt != null
+                && lastSavedAt != null
+                && priorActivityAt.isAfter(lastSavedAt);
         if (isStalePreReceipt
+            || isStaleAfterPriorEdit
             || (recordedSales.signum() > 0 && closing.compareTo(maxPhysicalStock) > 0)) {
           closing = maxPhysicalStock;
         }
@@ -523,6 +530,19 @@ public class StdStockCountServiceImpl implements StdStockCountService {
       return effectiveCarryForward(priorSnap);
     }
 
+    private Instant latestPriorActivityAt(UUID itemId, LocalDate sheetDate) {
+      StdStockCountSnapshot priorSnap = latestMeaningfulBefore(itemId, sheetDate);
+      if (priorSnap == null) {
+        return null;
+      }
+      Instant latest = priorSnap.getLastSavedAt();
+      Instant receiptAt = getLateCache(priorSnap.getBusinessDate()).latestActivityAt(itemId);
+      if (receiptAt != null && (latest == null || receiptAt.isAfter(latest))) {
+        latest = receiptAt;
+      }
+      return latest;
+    }
+
     private PriorDayLateAddedCache getLateCache(LocalDate snapDate) {
       return lateCacheByDate.computeIfAbsent(
           snapDate,
@@ -626,6 +646,21 @@ public class StdStockCountServiceImpl implements StdStockCountService {
       return sumQtyAfter(stockTakeByItem.getOrDefault(itemId, List.of()), afterExclusive);
     }
 
+    private Instant latestActivityAt(UUID itemId) {
+      Instant latest = null;
+      for (TimestampedQty row : grnByItem.getOrDefault(itemId, List.of())) {
+        if (row.qty().signum() > 0 && (latest == null || row.at().isAfter(latest))) {
+          latest = row.at();
+        }
+      }
+      for (TimestampedQty row : stockTakeByItem.getOrDefault(itemId, List.of())) {
+        if (row.qty().signum() > 0 && (latest == null || row.at().isAfter(latest))) {
+          latest = row.at();
+        }
+      }
+      return latest;
+    }
+
     private static Map<UUID, List<TimestampedQty>> groupTimestampedQtyRows(List<Object[]> rows) {
       Map<UUID, List<TimestampedQty>> byItem = new HashMap<>();
       for (Object[] row : rows) {
@@ -663,6 +698,11 @@ public class StdStockCountServiceImpl implements StdStockCountService {
     List<StdStockCountCountDto> counts = request.counts();
     if (counts != null && !counts.isEmpty()) {
       saveCountsInternal(orgId, branch, branchId, request.date(), counts, now);
+      List<LocalDate> subsequentDates =
+          snapshotRepository.findDistinctBusinessDatesAfter(branchId, request.date());
+      for (LocalDate subsequentDate : subsequentDates) {
+        autoSyncSnapshotsForDate(orgId, branch, branchId, subsequentDate, now, false, true);
+      }
     }
 
     return getSheet(orgId, branchId, request.date());
@@ -1211,6 +1251,18 @@ public class StdStockCountServiceImpl implements StdStockCountService {
       LocalDate businessDate,
       Instant now,
       boolean onlyClampExceeding) {
+    return autoSyncSnapshotsForDate(
+        orgId, branch, branchId, businessDate, now, onlyClampExceeding, false);
+  }
+
+  private int autoSyncSnapshotsForDate(
+      UUID orgId,
+      Branch branch,
+      UUID branchId,
+      LocalDate businessDate,
+      Instant now,
+      boolean onlyClampExceeding,
+      boolean existingOnly) {
     StdStockCountSheetDto sheet = getSheet(orgId, branchId, businessDate);
     Map<UUID, BigDecimal> alreadyRecorded =
         loadAlreadyRecordedQtyByItem(orgId, branchId, businessDate);
@@ -1221,6 +1273,9 @@ public class StdStockCountServiceImpl implements StdStockCountService {
     for (StdStockCountRowDto row : sheet.rows()) {
       BigDecimal recorded = alreadyRecorded.getOrDefault(row.itemId(), BigDecimal.ZERO);
       StdStockCountSnapshot existingSnap = existingSnapByItem.get(row.itemId());
+      if (existingOnly && existingSnap == null) {
+        continue;
+      }
       BigDecimal total = totalStockFromRow(row);
       BigDecimal maxPhysical =
           recorded.signum() > 0

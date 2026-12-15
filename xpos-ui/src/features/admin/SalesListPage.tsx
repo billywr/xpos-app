@@ -430,7 +430,7 @@ export function SalesListPage({ initialOrgId, initialBranchId }: SalesListPagePr
                                   return (
                                     <td
                                       key={col.key}
-                                      className={`${tableBodyCell} font-mono font-semibold text-slate-700 dark:text-slate-300 ${tableCustom.densityStyles.td}`}
+                                      className={`${tableBodyCell} font-semibold text-slate-700 dark:text-slate-300 ${tableCustom.densityStyles.td}`}
                                     >
                                       {sale.receiptNumber ?? "—"}
                                     </td>

@@ -65,6 +65,15 @@ public interface StdStockCountSnapshotRepository
 
   @Query(
       """
+      select distinct s.businessDate from StdStockCountSnapshot s
+      where s.branch.id = :branchId and s.businessDate > :businessDate
+      order by s.businessDate asc
+      """)
+  List<LocalDate> findDistinctBusinessDatesAfter(
+      @Param("branchId") UUID branchId, @Param("businessDate") LocalDate businessDate);
+
+  @Query(
+      """
       select max(s.businessDate) from StdStockCountSnapshot s
       where s.branch.id = :branchId
       """)

@@ -392,7 +392,7 @@ export function TenderTypesListPage() {
                           switch (col.key) {
                             case "code":
                               return (
-                                <td key={col.key} className={`${cellCls} font-mono`}>
+                                <td key={col.key} className={cellCls}>
                                   {tt.code}
                                 </td>
                               );

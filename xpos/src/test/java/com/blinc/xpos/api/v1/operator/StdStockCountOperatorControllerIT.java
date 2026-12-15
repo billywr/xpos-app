@@ -15,6 +15,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.blinc.xpos.AbstractIntegrationTest;
 import com.blinc.xpos.api.v1.admin.organization.dto.OrgCreateRequest;
 import com.blinc.xpos.api.v1.admin.organization.dto.OrgResponse;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
 import java.sql.Timestamp;
@@ -2072,6 +2073,80 @@ class StdStockCountOperatorControllerIT extends AbstractIntegrationTest {
     BigDecimal closingAfter =
         jdbcTemplate.queryForObject(query, BigDecimal.class, branchId, itemId, today);
     assertEquals(0, new BigDecimal("3").compareTo(closingAfter));
+  }
+
+  @Test
+  void savingYesterdayCountTodayAdjustsExistingTodayClosingUpAndDown() throws Exception {
+    UUID orgId = createOrg();
+    UUID businessId = createBusiness(orgId);
+    UUID branchId = createBranch(orgId, businessId);
+    UUID staffUserId = createStaffUser(orgId);
+    assignStaffToBranch(orgId, staffUserId, branchId);
+    UUID adminStaffUserId = createStaffUserWithIam(orgId, "admin");
+    assignStaffToBranch(orgId, adminStaffUserId, branchId);
+    UUID supplierId = createSupplier(orgId);
+    UUID itemLowerId = createItem(orgId);
+    UUID itemHigherId = createItem(orgId);
+
+    LocalDate today = LocalDate.now();
+    LocalDate yesterday = today.minusDays(1);
+    LocalDate twoDaysAgo = today.minusDays(2);
+    ZoneId zone = ZoneId.of("Africa/Nairobi");
+
+    // 1. Two days ago: itemLower = 20, itemHigher = 10
+    createGrnForItemOnDate(orgId, branchId, supplierId, itemLowerId, 20, twoDaysAgo, zone);
+    createGrnForItemOnDate(orgId, branchId, supplierId, itemHigherId, 10, twoDaysAgo, zone);
+    saveStdCount(orgId, branchId, twoDaysAgo, itemLowerId, 20);
+    saveStdCount(orgId, branchId, twoDaysAgo, itemHigherId, 10);
+
+    // 2. Today's snapshot was saved/auto-synced before yesterday was counted: 20 and 10
+    saveStdCount(orgId, branchId, today, itemLowerId, 20);
+    saveStdCount(orgId, branchId, today, itemHigherId, 10);
+
+    // 3. Yesterday had a GRN of +8 on itemHigher (total 18), and operator switches to yesterday
+    //    today and records yesterday's closing: itemLower = 15 (< 20), itemHigher = 18 (> 10).
+    createGrnForItemOnDate(orgId, branchId, supplierId, itemHigherId, 8, yesterday, zone);
+    saveStdCount(orgId, branchId, yesterday, itemLowerId, 15);
+    saveStdCount(orgId, branchId, yesterday, itemHigherId, 18);
+
+    // 4. Navigating to today's sheet immediately reflects yesterday's closing in both Open and
+    // Close
+    MvcResult todayRes =
+        mockMvc
+            .perform(
+                get("/api/v1/operator/orgs/"
+                        + orgId
+                        + "/branches/"
+                        + branchId
+                        + "/std-stock-count?date="
+                        + today)
+                    .with(operatorJwt()))
+            .andExpect(status().isOk())
+            .andReturn();
+    JsonNode rows = objectMapper.readTree(todayRes.getResponse().getContentAsString()).get("rows");
+    JsonNode lowerRow = null;
+    JsonNode higherRow = null;
+    for (JsonNode r : rows) {
+      if (itemLowerId.toString().equals(r.get("itemId").asText())) {
+        lowerRow = r;
+      } else if (itemHigherId.toString().equals(r.get("itemId").asText())) {
+        higherRow = r;
+      }
+    }
+    assertEquals(0, new BigDecimal("15").compareTo(lowerRow.get("openingStock").decimalValue()));
+    assertEquals(0, new BigDecimal("15").compareTo(lowerRow.get("closingStock").decimalValue()));
+    assertEquals(0, new BigDecimal("18").compareTo(higherRow.get("openingStock").decimalValue()));
+    assertEquals(0, new BigDecimal("18").compareTo(higherRow.get("closingStock").decimalValue()));
+
+    // 5. DB snapshots for today were also updated immediately
+    String query =
+        "SELECT closing_qty FROM std_stock_count_snapshot WHERE branch_id = ? AND item_id = ? AND business_date = ?";
+    BigDecimal dbLower =
+        jdbcTemplate.queryForObject(query, BigDecimal.class, branchId, itemLowerId, today);
+    BigDecimal dbHigher =
+        jdbcTemplate.queryForObject(query, BigDecimal.class, branchId, itemHigherId, today);
+    assertEquals(0, new BigDecimal("15").compareTo(dbLower));
+    assertEquals(0, new BigDecimal("18").compareTo(dbHigher));
   }
 
   private void saveStdCount(UUID orgId, UUID branchId, LocalDate date, UUID itemId, int closing)

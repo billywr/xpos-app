@@ -1633,6 +1633,45 @@ describe("GoodsReceiptPage Intelligence & Filters", () => {
     });
   });
 
+  it("allows KEG item quantity up to 150 while clamping values above 150", async () => {
+    wrap(<GoodsReceiptPage initialOrgId="org-1" initialBranchId="branch-1" />);
+
+    await waitFor(() => {
+      expect(screen.getByText("Guinness bottle")).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /^add$/i }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("heading", { name: "Add stock" })).toBeInTheDocument();
+    });
+
+    const itemCombobox = screen.getByPlaceholderText("Search item name, SKU, barcode…");
+    fireEvent.focus(itemCombobox);
+    fireEvent.click(itemCombobox);
+
+    await waitFor(() => {
+      const listbox = screen.getByRole("listbox");
+      fireEvent.click(within(listbox).getByText("KEG"));
+    });
+
+    const qtyInput = screen.getByDisplayValue("50") as HTMLInputElement;
+    expect(qtyInput).toHaveAttribute("max", "150");
+
+    // Entering 150 should be accepted for KEG
+    fireEvent.change(qtyInput, { target: { value: "150" } });
+    expect(qtyInput.value).toBe("150");
+
+    // Total should be 150 * 108 = 16,200
+    await waitFor(() => {
+      expect(screen.getByLabelText(/Total 16,200/i)).toBeInTheDocument();
+    });
+
+    // Entering 151 should clamp back to 150
+    fireEvent.change(qtyInput, { target: { value: "151" } });
+    expect(qtyInput.value).toBe("150");
+  });
+
   it("clears default 50 quantity when switching from KEG to a non-keg item", async () => {
     wrap(<GoodsReceiptPage initialOrgId="org-1" initialBranchId="branch-1" />);
 

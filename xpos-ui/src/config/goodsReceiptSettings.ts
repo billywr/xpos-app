@@ -114,6 +114,9 @@ export function sanitizeStockReceiptQty(
 /** Default receipt quantity for keg items (standard 50L barrel in Kenya bar operations). */
 export const DEFAULT_KEG_RECEIPT_QTY = "50";
 
+/** Maximum receipt quantity allowed for keg items when the global limit is lower. */
+export const KEG_STOCK_RECEIPT_MAX_QTY = 150;
+
 /**
  * Checks whether an item represents a Keg (e.g. "KEG", "Senator Keg", "Tusker Keg", "Balozi Keg").
  * In Kenya bar operations, keg beer is delivered and counted in standard 50-litre barrels.
@@ -125,5 +128,17 @@ export function isKegItem(
   const nameMatch = item.name ? /\bkeg\b/i.test(item.name) : false;
   const skuMatch = item.sku ? /\bkeg\b/i.test(item.sku) : false;
   return nameMatch || skuMatch;
+}
+
+/**
+ * Returns the effective maximum stock receiving quantity for a given item.
+ * Keg items allow up to at least {@link KEG_STOCK_RECEIPT_MAX_QTY} (150),
+ * while other items use the configured {@code maxQty}.
+ */
+export function getEffectiveStockReceiptMaxQty(
+  maxQty: number,
+  item?: { name?: string | null; sku?: string | null } | null
+): number {
+  return isKegItem(item) ? Math.max(maxQty, KEG_STOCK_RECEIPT_MAX_QTY) : maxQty;
 }
 

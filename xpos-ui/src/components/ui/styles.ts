@@ -87,7 +87,7 @@ export const tableHeadRow = "bg-slate-50 dark:bg-slate-700";
 
 /** Debts & Expenses reference scale — use on all datatables except the frozen debts pages. */
 export const tableHeadCell =
-  "px-4 py-3 text-left text-lg font-semibold tracking-normal text-slate-700 sm:px-6 sm:py-3 sm:text-xl dark:text-slate-300";
+  "px-4 py-1.5 text-left text-lg font-semibold tracking-normal text-slate-700 sm:px-6 sm:py-2 sm:text-xl dark:text-slate-300";
 
 /** Uniform row hover — pairs with .xpos-table-row rules in index.css */
 export const tableBodyRow = "xpos-table-row";
@@ -97,14 +97,14 @@ export const tableBodyRowZebra =
   "xpos-table-row-zebra bg-slate-50/60 dark:bg-slate-700/20";
 
 export const tableBodyCell =
-  "px-4 py-2 text-lg text-slate-600 sm:px-6 sm:py-2.5 sm:text-xl dark:text-slate-400";
+  "px-4 py-1 text-lg text-slate-600 sm:px-6 sm:py-1.5 sm:text-xl dark:text-slate-400";
 
 export const tableBodyCellNum =
-  "px-4 py-2 text-right text-lg tabular-nums text-slate-600 sm:px-6 sm:py-2.5 sm:text-xl dark:text-slate-400";
+  "px-4 py-1 text-left text-lg tabular-nums text-slate-600 sm:px-6 sm:py-1.5 sm:text-xl dark:text-slate-400";
 
 /** Debts & Expenses reference — numeric columns are left-aligned with tabular-nums. */
 export const tableBodyCellNumDebts =
-  "px-4 py-2 text-left text-lg tabular-nums text-slate-600 sm:px-6 sm:py-2.5 sm:text-xl dark:text-slate-400";
+  "px-4 py-1 text-left text-lg tabular-nums text-slate-600 sm:px-6 sm:py-1.5 sm:text-xl dark:text-slate-400";
 
 export const tableEmptyCell =
   "px-4 py-8 text-center text-lg text-slate-500 sm:px-6 sm:text-xl dark:text-slate-400";
@@ -120,16 +120,16 @@ export const tableRowNoColStyle = {
 } as const;
 
 export const tableRowNoHead =
-  "box-border w-[2.25rem] min-w-[2.25rem] max-w-[2.25rem] px-0.5 py-3 text-center text-base font-semibold tracking-normal text-slate-700 sm:py-3 sm:text-lg dark:text-slate-300";
+  "box-border w-[2.25rem] min-w-[2.25rem] max-w-[2.25rem] px-2 py-1.5 text-left text-lg font-semibold tracking-normal text-slate-700 sm:py-2 sm:text-xl dark:text-slate-300";
 
 export const tableRowNoCell =
-  "box-border w-[2.25rem] min-w-[2.25rem] max-w-[2.25rem] px-0.5 py-2 text-center text-base tabular-nums text-slate-600 sm:py-2.5 sm:text-lg dark:text-slate-400";
+  "box-border w-[2.25rem] min-w-[2.25rem] max-w-[2.25rem] px-2 py-1 text-left text-lg tabular-nums text-slate-600 sm:py-1.5 sm:text-xl dark:text-slate-400";
 
 export const tableStickyFirstCell =
   "xpos-table-sticky-first sticky left-0 z-10";
 
 export const tableStickyFirstBody =
-  `${tableStickyFirstCell} px-4 py-2 text-lg font-bold text-slate-900 sm:px-6 sm:py-2.5 sm:text-xl dark:text-white`;
+  `${tableStickyFirstCell} px-4 py-1 text-lg font-bold text-slate-900 sm:px-6 sm:py-1.5 sm:text-xl dark:text-white`;
 
 export const tableStickyHeadCell =
   "xpos-table-sticky-head sticky left-0 z-20";

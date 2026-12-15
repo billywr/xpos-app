@@ -20,21 +20,24 @@ describe("TableCustomizationContext & useTableCustomization", () => {
     expect(result.current.isColumnVisible("name")).toBe(true);
     expect(result.current.getColumnLabel("name")).toBe("Name");
     expect(result.current.getColumnAlign("name")).toBe("left");
-    expect(result.current.getColumnAlign("buyingPrice")).toBe("right");
+    expect(result.current.getColumnAlign("buyingPrice")).toBe("left");
   });
 
   it("computes correct Tailwind density styles for all 3 density settings", () => {
     const compact = computeDensityStyles("compact");
-    expect(compact.th).toContain("py-2");
-    expect(compact.td).toContain("py-1.5");
+    expect(compact.th).toContain("py-1");
+    expect(compact.td).toContain("py-1");
+    expect(compact.tdNum).toContain("text-left");
 
     const comfortable = computeDensityStyles("comfortable");
-    expect(comfortable.th).toContain("py-3");
-    expect(comfortable.td).toContain("py-2");
+    expect(comfortable.th).toContain("py-1.5");
+    expect(comfortable.td).toContain("py-1");
+    expect(comfortable.tdNum).toContain("text-left");
 
     const spacious = computeDensityStyles("spacious");
-    expect(spacious.th).toContain("py-4");
-    expect(spacious.td).toContain("py-3.5");
+    expect(spacious.th).toContain("py-2.5");
+    expect(spacious.td).toContain("py-2");
+    expect(spacious.tdNum).toContain("text-left");
   });
 
   it("delegates to context methods when wrapped with TableCustomizationContext.Provider", () => {

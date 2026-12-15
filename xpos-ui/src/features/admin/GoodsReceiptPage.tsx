@@ -63,6 +63,7 @@ import {
 } from "@/config/barcodeVisibility";
 import {
   DEFAULT_KEG_RECEIPT_QTY,
+  getEffectiveStockReceiptMaxQty,
   getStockReceiptMaxQty,
   isKegItem,
   isStockReceiptDigitsOnly,
@@ -615,6 +616,19 @@ export function GoodsReceiptPage({
     return [...fromApi, ...extra];
   }, [itemsData?.content, scannedItems]);
 
+  const getLineMaxQty = useCallback(
+    (line: { itemId?: string; itemName?: string }) => {
+      const item = line.itemId
+        ? items.find((i) => i.id === line.itemId)
+        : undefined;
+      return getEffectiveStockReceiptMaxQty(
+        maxQty,
+        item ?? (line.itemName ? { name: line.itemName } : null)
+      );
+    },
+    [items, maxQty]
+  );
+
   /**
    * Calendar day used for “one item per branch per day across receipts” rule.
    * Dynamically resolves from the form "Received at" date for both new receipts and edits,
@@ -704,7 +718,8 @@ export function GoodsReceiptPage({
       }
       const cleanQty = l.qty.replace(/,/g, "");
       const parsed = parseFloat(cleanQty);
-      if (Number.isNaN(parsed) || parsed <= 0 || parsed > maxQty) {
+      const lineMaxQty = getLineMaxQty(l);
+      if (Number.isNaN(parsed) || parsed <= 0 || parsed > lineMaxQty) {
         return false;
       }
       if (digitsOnly && !/^\d+$/.test(cleanQty)) {
@@ -712,7 +727,7 @@ export function GoodsReceiptPage({
       }
       return true;
     });
-  }, [supplierId, receivedAt, lines, formCustom, maxQty, digitsOnly]);
+  }, [supplierId, receivedAt, lines, formCustom, getLineMaxQty, digitsOnly]);
 
   const grns = grnsData?.content ?? [];
 
@@ -1040,26 +1055,37 @@ export function GoodsReceiptPage({
   };
 
   const handleUpdateLine = (idx: number, field: keyof GrnLineForm, value: string) => {
-    let sanitizedValue = value;
-    if (field === "qty") {
-      sanitizedValue = sanitizeStockReceiptQty(value, maxQty, digitsOnly);
-    }
     setLines((prev) => {
       const next = [...prev];
-      next[idx] = { ...next[idx], [field]: sanitizedValue };
+      if (field === "qty") {
+        const lineMaxQty = getLineMaxQty(next[idx]);
+        next[idx] = {
+          ...next[idx],
+          qty: sanitizeStockReceiptQty(value, lineMaxQty, digitsOnly),
+        };
+        return next;
+      }
+      next[idx] = { ...next[idx], [field]: value };
       if (field === "itemId") {
         const item = items.find((i) => i.id === value);
         next[idx].itemName = item?.name ?? "";
         next[idx].receivedUnitCost =
           item?.buyingPrice != null ? String(item.buyingPrice) : "";
+        const lineMaxQty = getEffectiveStockReceiptMaxQty(maxQty, item);
         if (isKegItem(item)) {
           next[idx].qty = sanitizeStockReceiptQty(
             DEFAULT_KEG_RECEIPT_QTY,
-            maxQty,
+            lineMaxQty,
             digitsOnly
           );
         } else if (next[idx].qty === DEFAULT_KEG_RECEIPT_QTY) {
           next[idx].qty = "";
+        } else if (next[idx].qty) {
+          next[idx].qty = sanitizeStockReceiptQty(
+            next[idx].qty,
+            lineMaxQty,
+            digitsOnly
+          );
         }
       }
       return next;
@@ -1097,8 +1123,9 @@ export function GoodsReceiptPage({
           }
           const emptyIdx = prev.findIndex((l) => !l.itemId);
           const idx = emptyIdx >= 0 ? emptyIdx : prev.length;
+          const lineMaxQty = getEffectiveStockReceiptMaxQty(maxQty, item);
           const defaultQty = isKegItem(item)
-            ? sanitizeStockReceiptQty(DEFAULT_KEG_RECEIPT_QTY, maxQty, digitsOnly)
+            ? sanitizeStockReceiptQty(DEFAULT_KEG_RECEIPT_QTY, lineMaxQty, digitsOnly)
             : idx < prev.length && prev[idx].qty
               ? prev[idx].qty
               : "1";
@@ -1159,13 +1186,15 @@ export function GoodsReceiptPage({
       if (!l.qty) return false;
       const cleanQty = l.qty.replace(/,/g, "");
       const q = parseFloat(cleanQty);
-      if (Number.isNaN(q) || q <= 0 || q > maxQty) return true;
+      const lineMaxQty = getLineMaxQty(l);
+      if (Number.isNaN(q) || q <= 0 || q > lineMaxQty) return true;
       if (digitsOnly && !/^\d+$/.test(cleanQty)) return true;
       return false;
     });
     if (invalidQtyLine) {
+      const lineMaxQty = getLineMaxQty(invalidQtyLine);
       setFormError(
-        `Quantity cannot exceed ${maxQty.toLocaleString("en-US")}${digitsOnly ? " and must be a whole number" : ""}.`
+        `Quantity cannot exceed ${lineMaxQty.toLocaleString("en-US")}${digitsOnly ? " and must be a whole number" : ""}.`
       );
       return;
     }
@@ -1386,11 +1415,16 @@ export function GoodsReceiptPage({
         ? formatDateInput(grn.receivedAt)
         : formatDateInput(new Date())
     );
+    const item = items.find((i) => i.id === line.itemId);
+    const lineMaxQty = getEffectiveStockReceiptMaxQty(
+      maxQty,
+      item ?? { name: line.itemName }
+    );
     setLines([
       {
         itemId: line.itemId,
         itemName: line.itemName,
-        qty: sanitizeStockReceiptQty(String(line.qty), maxQty, digitsOnly),
+        qty: sanitizeStockReceiptQty(String(line.qty), lineMaxQty, digitsOnly),
         receivedUnitCost:
           line.receivedUnitCost != null ? String(line.receivedUnitCost) : "",
       },
@@ -2357,6 +2391,7 @@ export function GoodsReceiptPage({
                       }
                       return Boolean(editingGrn && originalGrnItemIds.has(it.id));
                     });
+                    const lineMaxQty = getLineMaxQty(line);
                     return (
                       <div
                         key={idx}
@@ -2394,9 +2429,9 @@ export function GoodsReceiptPage({
                             {showLimit && (
                               <span
                                 className="whitespace-nowrap text-[10px] text-slate-400 dark:text-slate-500"
-                                title={`Configured maximum quantity is ${maxQty.toLocaleString("en-US")}`}
+                                title={`Configured maximum quantity is ${lineMaxQty.toLocaleString("en-US")}`}
                               >
-                                max {maxQty.toLocaleString("en-US")}
+                                max {lineMaxQty.toLocaleString("en-US")}
                               </span>
                             )}
                           </div>
@@ -2404,7 +2439,7 @@ export function GoodsReceiptPage({
                             id={`grn-qty-${idx}`}
                             type="text"
                             inputMode={digitsOnly ? "numeric" : "decimal"}
-                            max={maxQty}
+                            max={lineMaxQty}
                             required
                             value={line.qty}
                             onKeyDown={(e) => {
@@ -2422,7 +2457,7 @@ export function GoodsReceiptPage({
                             placeholder="0"
                             className={`w-full rounded border px-2 py-1.5 text-sm tabular-nums focus:outline-none ${
                               line.qty &&
-                              (parseFloat(line.qty.replace(/,/g, "")) > maxQty ||
+                              (parseFloat(line.qty.replace(/,/g, "")) > lineMaxQty ||
                                 (digitsOnly && !/^\d+$/.test(line.qty.replace(/,/g, ""))))
                                 ? "border-red-500 bg-red-50 text-red-900 focus:border-red-500 focus:ring-1 focus:ring-red-500 dark:border-red-500 dark:bg-red-950/40 dark:text-red-200"
                                 : "border-slate-300 bg-white text-slate-900 focus:border-primary-500 focus:ring-1 focus:ring-primary-500 dark:border-slate-600 dark:bg-slate-700 dark:text-white"

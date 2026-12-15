@@ -1107,7 +1107,7 @@ export function ItemsListPage({ initialOrgId, onOrgChange }: ItemsListPageProps 
                                 );
                               case "barcode":
                                 return (
-                                  <td key={col.key} className={`${tableCustom.densityStyles.td} font-mono`}>
+                                  <td key={col.key} className={tableCustom.densityStyles.td}>
                                     {item.barcode ?? "—"}
                                   </td>
                                 );
@@ -1201,7 +1201,7 @@ export function ItemsListPage({ initialOrgId, onOrgChange }: ItemsListPageProps 
                                         inlineUploadItemRef.current = item;
                                         inlineFileInputRef.current?.click();
                                       }}
-                                      className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs text-primary-600 hover:bg-primary-50 dark:text-primary-400 dark:hover:bg-primary-900/30"
+                                      className="-ml-2 inline-flex items-center gap-1 rounded-lg px-2 py-0.5 text-primary-600 hover:bg-primary-50 dark:text-primary-400 dark:hover:bg-primary-900/30"
                                       title={item.primaryImageUrl ? `Image: ${item.primaryImageUrl}` : "Upload image"}
                                     >
                                       {inlineUploadingItemId === item.id ? (
@@ -1216,7 +1216,7 @@ export function ItemsListPage({ initialOrgId, onOrgChange }: ItemsListPageProps 
                               case "actions":
                                 return (
                                   <td key={col.key} className={tableCustom.densityStyles.td}>
-                                    <div className="flex justify-start gap-2">
+                                    <div className="-ml-1.5 flex justify-start gap-2">
                                       <IconButton
                                         onClick={() => openEdit(item)}
                                         title={`Edit ${item.name}`}

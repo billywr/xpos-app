@@ -638,6 +638,10 @@ export function StandardStockCountSheetPage({
           ["std-stock-count", token, orgId, branchId, dateStr],
           updatedSheet
         );
+        void queryClient.invalidateQueries({
+          queryKey: ["std-stock-count", token, orgId, branchId],
+          predicate: (query) => query.queryKey[4] !== dateStr,
+        });
       } else {
         void invalidateInventoryQueries(queryClient);
       }
@@ -2294,16 +2298,16 @@ export function StandardStockCountSheetPage({
               <table className="min-w-full divide-y divide-slate-200 dark:divide-slate-600">
                 <thead className="sticky top-0 z-10 bg-slate-50 dark:bg-slate-700">
                   <tr>
-                    <th className="px-3 py-2 text-left text-xs font-semibold text-slate-600 dark:text-slate-300">
+                    <th className="px-3 py-1 text-left text-xs font-semibold text-slate-600 dark:text-slate-300">
                       Item
                     </th>
-                    <th className="px-3 py-2 text-right text-xs font-semibold text-slate-600 dark:text-slate-300">
+                    <th className="px-3 py-1 text-left text-xs font-semibold text-slate-600 dark:text-slate-300">
                       On hand (now)
                     </th>
-                    <th className="px-3 py-2 text-right text-xs font-semibold text-slate-600 dark:text-slate-300">
+                    <th className="px-3 py-1 text-left text-xs font-semibold text-slate-600 dark:text-slate-300">
                       Reconcile to (closing)
                     </th>
-                    <th className="px-3 py-2 text-right text-xs font-semibold text-slate-600 dark:text-slate-300">
+                    <th className="px-3 py-1 text-left text-xs font-semibold text-slate-600 dark:text-slate-300">
                       Adjustment
                     </th>
                   </tr>
@@ -2311,17 +2315,17 @@ export function StandardStockCountSheetPage({
                 <tbody className="divide-y divide-slate-200 dark:divide-slate-600">
                   {cachedReconcilePreview.lines.map((line) => (
                     <tr key={line.itemId}>
-                      <td className="px-3 py-2 text-sm text-slate-900 dark:text-white">
+                      <td className="px-3 py-1 text-sm text-slate-900 dark:text-white">
                         {line.name}
                       </td>
-                      <td className="px-3 py-2 text-right text-sm tabular-nums text-slate-700 dark:text-slate-300">
+                      <td className="px-3 py-1 text-left text-sm tabular-nums text-slate-700 dark:text-slate-300">
                         {formatQty(line.onHandQty)}
                       </td>
-                      <td className="px-3 py-2 text-right text-sm tabular-nums font-semibold text-emerald-700 dark:text-emerald-400">
+                      <td className="px-3 py-1 text-left text-sm tabular-nums font-semibold text-emerald-700 dark:text-emerald-400">
                         {formatQty(line.closingStock)}
                       </td>
                       <td
-                        className={`px-3 py-2 text-right text-sm tabular-nums font-semibold ${
+                        className={`px-3 py-1 text-left text-sm tabular-nums font-semibold ${
                           line.variance > 0
                             ? "text-emerald-700 dark:text-emerald-400"
                             : "text-red-700 dark:text-red-400"
@@ -2403,19 +2407,19 @@ export function StandardStockCountSheetPage({
                 <table className="min-w-full divide-y divide-slate-200 dark:divide-slate-600">
                   <thead className="bg-slate-50 dark:bg-slate-700">
                     <tr>
-                      <th className="px-3 py-2 text-left text-xs font-semibold text-slate-600 dark:text-slate-300">
+                      <th className="px-3 py-1 text-left text-xs font-semibold text-slate-600 dark:text-slate-300">
                         Item
                       </th>
-                      <th className="px-3 py-2 text-right text-xs font-semibold text-slate-600 dark:text-slate-300">
+                      <th className="px-3 py-1 text-left text-xs font-semibold text-slate-600 dark:text-slate-300">
                         Implied
                       </th>
-                      <th className="px-3 py-2 text-right text-xs font-semibold text-slate-600 dark:text-slate-300">
+                      <th className="px-3 py-1 text-left text-xs font-semibold text-slate-600 dark:text-slate-300">
                         Recorded
                       </th>
-                      <th className="px-3 py-2 text-right text-xs font-semibold text-slate-600 dark:text-slate-300">
+                      <th className="px-3 py-1 text-left text-xs font-semibold text-slate-600 dark:text-slate-300">
                         To record
                       </th>
-                      <th className="px-3 py-2 text-left text-xs font-semibold text-slate-600 dark:text-slate-300">
+                      <th className="px-3 py-1 text-left text-xs font-semibold text-slate-600 dark:text-slate-300">
                         Amt
                       </th>
                     </tr>
@@ -2423,7 +2427,7 @@ export function StandardStockCountSheetPage({
                   <tbody className="divide-y divide-slate-200 dark:divide-slate-600">
                     {recordablePreviewLines.map((line) => (
                       <tr key={line.itemId}>
-                        <td className="px-3 py-2 text-sm text-slate-900 dark:text-white">
+                        <td className="px-3 py-1 text-sm text-slate-900 dark:text-white">
                           {line.name}
                           {line.status === "WARNING_OVER_RECORDED" && (
                             <span className="mt-0.5 block text-xs text-amber-600 dark:text-amber-400">
@@ -2431,16 +2435,16 @@ export function StandardStockCountSheetPage({
                             </span>
                           )}
                         </td>
-                        <td className="px-3 py-2 text-right text-sm tabular-nums text-slate-700 dark:text-slate-300">
+                        <td className="px-3 py-1 text-left text-sm tabular-nums text-slate-700 dark:text-slate-300">
                           {formatQty(line.impliedSold)}
                         </td>
-                        <td className="px-3 py-2 text-right text-sm tabular-nums text-slate-700 dark:text-slate-300">
+                        <td className="px-3 py-1 text-left text-sm tabular-nums text-slate-700 dark:text-slate-300">
                           {formatQty(line.alreadyRecorded)}
                         </td>
-                        <td className="px-3 py-2 text-right text-sm tabular-nums font-semibold text-emerald-700 dark:text-emerald-400">
+                        <td className="px-3 py-1 text-left text-sm tabular-nums font-semibold text-emerald-700 dark:text-emerald-400">
                           {formatQty(line.qtyToRecord)}
                         </td>
-                        <td className="px-3 py-2 text-left text-sm tabular-nums text-slate-700 dark:text-slate-300">
+                        <td className="px-3 py-1 text-left text-sm tabular-nums text-slate-700 dark:text-slate-300">
                           {formatAmount(line.lineValue)}
                         </td>
                       </tr>
