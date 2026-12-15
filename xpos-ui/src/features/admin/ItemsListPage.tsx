@@ -68,6 +68,7 @@ import {
   hasStoredTablePageSize,
 } from "@/utils/tablePaginationStorage";
 import { BARCODE_ITEMS, isBarcodeVisible } from "@/config/barcodeVisibility";
+import { getSuggestedStockReceiptQty } from "@/config/goodsReceiptSettings";
 
 const DEFAULT_PAGE_SIZE = 15;
 const MAX_PAGE_SIZE = 100;
@@ -108,6 +109,7 @@ export function ItemsListPage({ initialOrgId, onOrgChange }: ItemsListPageProps 
       "category",
       "buyingPrice",
       "sellingPrice",
+      "defaultStockReceiptQty",
     ],
     [showBarcode]
   );
@@ -148,6 +150,7 @@ export function ItemsListPage({ initialOrgId, onOrgChange }: ItemsListPageProps 
   const [formTaxProfileId, setFormTaxProfileId] = useState("");
   const [formBuyingPrice, setFormBuyingPrice] = useState("");
   const [formSellingPrice, setFormSellingPrice] = useState("");
+  const [formDefaultStockQty, setFormDefaultStockQty] = useState("");
   const [formVisibleInPos, setFormVisibleInPos] = useState(true);
   const [formTrackInventory, setFormTrackInventory] = useState(true);
   const [formActive, setFormActive] = useState(true);
@@ -212,6 +215,7 @@ export function ItemsListPage({ initialOrgId, onOrgChange }: ItemsListPageProps 
         active: item.active,
         buyingPrice: nextBuying,
         defaultSellingPrice: nextSelling,
+        defaultStockReceiptQty: item.defaultStockReceiptQty ?? null,
       });
       queryClient.invalidateQueries({
         queryKey: ["admin-items", token, selectedOrgId],
@@ -242,6 +246,7 @@ export function ItemsListPage({ initialOrgId, onOrgChange }: ItemsListPageProps 
         active: item.active,
         buyingPrice: item.buyingPrice,
         defaultSellingPrice: item.defaultSellingPrice,
+        defaultStockReceiptQty: item.defaultStockReceiptQty ?? null,
         imageUrl: url,
       });
       queryClient.invalidateQueries({ queryKey: ["admin-items", token, selectedOrgId] });
@@ -339,6 +344,7 @@ export function ItemsListPage({ initialOrgId, onOrgChange }: ItemsListPageProps 
       active: boolean;
       buyingPrice: number | null;
       defaultSellingPrice: number | null;
+      defaultStockReceiptQty?: number | null;
       visibleInPos?: boolean;
       imageUrl: string | null;
     }) => createItem(token, selectedOrgId, body),
@@ -374,6 +380,7 @@ export function ItemsListPage({ initialOrgId, onOrgChange }: ItemsListPageProps 
       active: boolean;
       buyingPrice: number | null;
       defaultSellingPrice: number | null;
+      defaultStockReceiptQty?: number | null;
       visibleInPos?: boolean;
       imageUrl: string | null;
     }) =>
@@ -388,6 +395,7 @@ export function ItemsListPage({ initialOrgId, onOrgChange }: ItemsListPageProps 
         active: body.active,
         buyingPrice: body.buyingPrice,
         defaultSellingPrice: body.defaultSellingPrice,
+        defaultStockReceiptQty: body.defaultStockReceiptQty ?? null,
         visibleInPos: body.visibleInPos,
         imageUrl: body.imageUrl,
       }),
@@ -565,6 +573,11 @@ export function ItemsListPage({ initialOrgId, onOrgChange }: ItemsListPageProps 
           ? String(editingItemData.defaultSellingPrice)
           : ""
       );
+      setFormDefaultStockQty(
+        editingItemData.defaultStockReceiptQty != null
+          ? String(editingItemData.defaultStockReceiptQty)
+          : ""
+      );
       setFormVisibleInPos(editingItemData.visibleInPos ?? true);
       setFormTrackInventory(editingItemData.trackInventory);
       setFormActive(editingItemData.active);
@@ -587,6 +600,7 @@ export function ItemsListPage({ initialOrgId, onOrgChange }: ItemsListPageProps 
     setFormTaxProfileId("");
     setFormBuyingPrice("");
     setFormSellingPrice("");
+    setFormDefaultStockQty("");
     setFormVisibleInPos(true);
     setFormTrackInventory(true);
     setFormActive(true);
@@ -665,6 +679,17 @@ export function ItemsListPage({ initialOrgId, onOrgChange }: ItemsListPageProps 
       setFormError("Selling price must be greater than buying price.");
       return;
     }
+    const trimmedDefaultStockQty = formDefaultStockQty.trim();
+    const defaultStockQtyNum = trimmedDefaultStockQty
+      ? parseFloat(trimmedDefaultStockQty)
+      : null;
+    if (
+      defaultStockQtyNum != null &&
+      (isNaN(defaultStockQtyNum) || defaultStockQtyNum <= 0)
+    ) {
+      setFormError("Default stock quantity must be greater than zero.");
+      return;
+    }
     const payload = {
       sku: trimmedSku,
       name: trimmed,
@@ -676,6 +701,7 @@ export function ItemsListPage({ initialOrgId, onOrgChange }: ItemsListPageProps 
       active: formActive,
       buyingPrice: buyingPriceNum,
       defaultSellingPrice: sellingPriceNum,
+      defaultStockReceiptQty: defaultStockQtyNum,
 
       visibleInPos: formVisibleInPos,
       imageUrl: formImageUrl.trim() || null,
@@ -1427,6 +1453,39 @@ export function ItemsListPage({ initialOrgId, onOrgChange }: ItemsListPageProps 
                       value={formSellingPrice}
                       onChange={(e) => setFormSellingPrice(e.target.value)}
                       placeholder={formCustom.getFieldPlaceholder("sellingPrice", "0.00")}
+                      className="block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500 dark:border-slate-600 dark:bg-slate-700 dark:text-white"
+                    />
+                  </div>
+                )}
+
+                {formCustom.isFieldVisible("defaultStockReceiptQty") && (
+                  <div
+                    style={{ order: formCustom.getFieldOrder("defaultStockReceiptQty") }}
+                    className={formCustom.getFieldColSpan("defaultStockReceiptQty", itemGridKeys)}
+                  >
+                    <FormLabel
+                      htmlFor="item-default-stock-qty"
+                      className="mb-1"
+                      required={formCustom.isFieldRequired("defaultStockReceiptQty", false)}
+                    >
+                      {formCustom.getFieldLabel("defaultStockReceiptQty", "Default stock qty")}
+                    </FormLabel>
+                    <input
+                      id="item-default-stock-qty"
+                      type="number"
+                      step="any"
+                      min="0.01"
+                      required={formCustom.isFieldRequired("defaultStockReceiptQty", false)}
+                      value={formDefaultStockQty}
+                      onChange={(e) => setFormDefaultStockQty(e.target.value)}
+                      placeholder={formCustom.getFieldPlaceholder(
+                        "defaultStockReceiptQty",
+                        `Auto (${getSuggestedStockReceiptQty(
+                          { name: formName, sku: formSku },
+                          categories.find((c: Category) => c.id === formCategoryId)?.name ?? null
+                        )})`
+                      )}
+                      title="Pre-filled when receiving stock (leave blank for automatic: 50 Keg, 24 Soda, 5 others). Always editable when adding stock."
                       className="block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500 dark:border-slate-600 dark:bg-slate-700 dark:text-white"
                     />
                   </div>

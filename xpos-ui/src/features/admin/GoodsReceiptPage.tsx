@@ -8,6 +8,7 @@ import { fetchOrgs } from "@/api/orgs";
 import { fetchBranches } from "@/api/branches";
 import { fetchSuppliers } from "@/api/suppliers";
 import { fetchItems, fetchItemByBarcode, fetchAllOrgItems } from "@/api/items";
+import { fetchCategories } from "@/api/categories";
 import {
   fetchGoodsReceiptNotes,
   createGoodsReceiptNote,
@@ -27,6 +28,7 @@ import {
   SlideOver,
   Pagination,
   ConfirmDialog,
+  CountBadge,
   SortableTableHead,
   TableRowNumberHead,
   TableRowNumberCell,
@@ -64,10 +66,9 @@ import {
   isBarcodeVisible,
 } from "@/config/barcodeVisibility";
 import {
-  DEFAULT_KEG_RECEIPT_QTY,
+  getDefaultStockReceiptQty,
   getEffectiveStockReceiptMaxQty,
   getStockReceiptMaxQty,
-  isKegItem,
   isStockReceiptDigitsOnly,
   isStockReceiptShowLimit,
   sanitizeStockReceiptQty,
@@ -316,6 +317,7 @@ interface GrnLineForm {
   itemName: string;
   qty: string;
   receivedUnitCost: string;
+  qtyManuallyEdited?: boolean;
 }
 
 export interface GoodsReceiptPageProps {
@@ -426,6 +428,20 @@ export function GoodsReceiptPage({
     queryFn: () => fetchItems(token, selectedOrgId, { size: 500 }),
     enabled: Boolean(token) && Boolean(selectedOrgId) && slideOpen,
   });
+
+  const { data: categoriesData } = useQuery({
+    queryKey: ["admin-categories", token, selectedOrgId],
+    queryFn: () => fetchCategories(token, selectedOrgId, { size: 200 }),
+    enabled: Boolean(token) && Boolean(selectedOrgId) && slideOpen,
+  });
+
+  const categoryNameById = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const cat of categoriesData?.content ?? []) {
+      map.set(cat.id, cat.name);
+    }
+    return map;
+  }, [categoriesData]);
 
   const { data: grnsReceiveContextData } = useQuery({
     queryKey: [
@@ -952,6 +968,14 @@ export function GoodsReceiptPage({
     }, 0);
   }, [allFilteredRows]);
 
+  const uniqueFilteredItemCount = useMemo(() => {
+    const uniqueItemIds = new Set<string>();
+    for (const r of allFilteredRows) {
+      uniqueItemIds.add(r.line.itemId);
+    }
+    return uniqueItemIds.size;
+  }, [allFilteredRows]);
+
   // Clean up any orphaned empty receipts (0 lines) that might exist in the database
   useEffect(() => {
     if (!token || !selectedOrgId || !grnsData?.content) return;
@@ -1054,9 +1078,11 @@ export function GoodsReceiptPage({
       const next = [...prev];
       if (field === "qty") {
         const lineMaxQty = getLineMaxQty(next[idx]);
+        const sanitized = sanitizeStockReceiptQty(value, lineMaxQty, digitsOnly);
         next[idx] = {
           ...next[idx],
-          qty: sanitizeStockReceiptQty(value, lineMaxQty, digitsOnly),
+          qty: sanitized,
+          qtyManuallyEdited: sanitized !== "",
         };
         return next;
       }
@@ -1067,14 +1093,19 @@ export function GoodsReceiptPage({
         next[idx].receivedUnitCost =
           item?.buyingPrice != null ? String(item.buyingPrice) : "";
         const lineMaxQty = getEffectiveStockReceiptMaxQty(maxQty, item);
-        if (isKegItem(item)) {
+        if (!item) {
+          if (!next[idx].qtyManuallyEdited) {
+            next[idx].qty = "";
+          }
+        } else if (!next[idx].qtyManuallyEdited) {
+          const categoryName = item.categoryId
+            ? (categoryNameById.get(item.categoryId) ?? null)
+            : null;
           next[idx].qty = sanitizeStockReceiptQty(
-            DEFAULT_KEG_RECEIPT_QTY,
+            getDefaultStockReceiptQty(item, categoryName),
             lineMaxQty,
             digitsOnly
           );
-        } else if (next[idx].qty === DEFAULT_KEG_RECEIPT_QTY) {
-          next[idx].qty = "";
         } else if (next[idx].qty) {
           next[idx].qty = sanitizeStockReceiptQty(
             next[idx].qty,
@@ -1119,17 +1150,24 @@ export function GoodsReceiptPage({
           const emptyIdx = prev.findIndex((l) => !l.itemId);
           const idx = emptyIdx >= 0 ? emptyIdx : prev.length;
           const lineMaxQty = getEffectiveStockReceiptMaxQty(maxQty, item);
-          const defaultQty = isKegItem(item)
-            ? sanitizeStockReceiptQty(DEFAULT_KEG_RECEIPT_QTY, lineMaxQty, digitsOnly)
-            : idx < prev.length && prev[idx].qty
-              ? prev[idx].qty
-              : "1";
-          const newLine = {
+          const categoryName = item.categoryId
+            ? (categoryNameById.get(item.categoryId) ?? null)
+            : null;
+          const keepManualQty = idx < prev.length && prev[idx].qtyManuallyEdited && prev[idx].qty;
+          const defaultQty = keepManualQty
+            ? sanitizeStockReceiptQty(prev[idx].qty, lineMaxQty, digitsOnly)
+            : sanitizeStockReceiptQty(
+                getDefaultStockReceiptQty(item, categoryName),
+                lineMaxQty,
+                digitsOnly
+              );
+          const newLine: GrnLineForm = {
             itemId: item.id,
             itemName: item.name,
             qty: defaultQty,
             receivedUnitCost:
               item.buyingPrice != null ? String(item.buyingPrice) : "",
+            qtyManuallyEdited: Boolean(keepManualQty),
           };
           if (idx < prev.length) {
             const next = [...prev];
@@ -1422,6 +1460,7 @@ export function GoodsReceiptPage({
         qty: sanitizeStockReceiptQty(String(line.qty), lineMaxQty, digitsOnly),
         receivedUnitCost:
           line.receivedUnitCost != null ? String(line.receivedUnitCost) : "",
+        qtyManuallyEdited: true,
       },
     ]);
     setFormError(null);
@@ -1552,8 +1591,18 @@ export function GoodsReceiptPage({
             </span>
           )}
           {selectedOrgId && selectedBranchId && (
-            <span className="mr-3 inline-flex h-11 w-44 shrink-0 items-center justify-center whitespace-nowrap rounded-lg border border-primary-500/40 bg-primary-50/90 px-3 text-base font-extrabold tabular-nums text-primary-700 shadow-sm sm:text-lg dark:border-primary-500/40 dark:bg-primary-950/30 dark:text-primary-300">
-              Total {formatAmount(totalFilteredAmount)}
+            <span
+              data-testid="stock-header-total-badge"
+              className="mr-3 inline-flex h-11 min-w-44 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-primary-500/40 bg-primary-50/90 px-3 text-base font-extrabold tabular-nums text-primary-700 shadow-sm sm:text-lg dark:border-primary-500/40 dark:bg-primary-950/30 dark:text-primary-300"
+            >
+              <span>Total {formatAmount(totalFilteredAmount)}</span>
+              <CountBadge
+                count={uniqueFilteredItemCount}
+                variant="primary"
+                active
+                size="md"
+                title={`${uniqueFilteredItemCount} ${uniqueFilteredItemCount === 1 ? "unique item" : "unique items"}`}
+              />
             </span>
           )}
           <Button

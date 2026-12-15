@@ -111,8 +111,14 @@ export function sanitizeStockReceiptQty(
   return formattedInt;
 }
 
+/** Default receipt quantity for standard items without a custom default or special category. */
+export const DEFAULT_STOCK_RECEIPT_QTY = "5";
+
 /** Default receipt quantity for keg items (standard 50L barrel in Kenya bar operations). */
 export const DEFAULT_KEG_RECEIPT_QTY = "50";
+
+/** Default receipt quantity for soda items (standard 24-bottle crate). */
+export const DEFAULT_SODA_RECEIPT_QTY = "24";
 
 /** Maximum receipt quantity allowed for keg items when the global limit is lower. */
 export const KEG_STOCK_RECEIPT_MAX_QTY = 150;
@@ -131,14 +137,73 @@ export function isKegItem(
 }
 
 /**
+ * Checks whether an item represents a Soda (by name, SKU, or category name e.g. "Soda" / "Sodas").
+ * In Kenya bar operations, soda is commonly received in standard 24-unit crates.
+ */
+export function isSodaItem(
+  item?: { name?: string | null; sku?: string | null } | null,
+  categoryName?: string | null
+): boolean {
+  if (!item && !categoryName) return false;
+  const nameMatch = item?.name ? /\bsodas?\b/i.test(item.name) : false;
+  const skuMatch = item?.sku ? /\bsodas?\b/i.test(item.sku) : false;
+  const categoryMatch = categoryName ? /\bsodas?\b/i.test(categoryName) : false;
+  return nameMatch || skuMatch || categoryMatch;
+}
+
+/**
+ * Returns the smart fallback stock receipt quantity when a catalog item has no explicit
+ * `defaultStockReceiptQty` saved: 50 for keg, 24 for soda, and 5 otherwise.
+ */
+export function getSuggestedStockReceiptQty(
+  item?: { name?: string | null; sku?: string | null } | null,
+  categoryName?: string | null
+): string {
+  if (isKegItem(item)) return DEFAULT_KEG_RECEIPT_QTY;
+  if (isSodaItem(item, categoryName)) return DEFAULT_SODA_RECEIPT_QTY;
+  return DEFAULT_STOCK_RECEIPT_QTY;
+}
+
+/**
+ * Resolves the default stock receipt quantity for an item in Add stock:
+ * prefers the item's saved `defaultStockReceiptQty` when positive, otherwise falls back
+ * to 50 for keg, 24 for soda, or 5 for other items.
+ */
+export function getDefaultStockReceiptQty(
+  item?: {
+    name?: string | null;
+    sku?: string | null;
+    defaultStockReceiptQty?: number | null;
+  } | null,
+  categoryName?: string | null
+): string {
+  if (!item) return "";
+  if (item.defaultStockReceiptQty != null && item.defaultStockReceiptQty > 0) {
+    return String(item.defaultStockReceiptQty);
+  }
+  return getSuggestedStockReceiptQty(item, categoryName);
+}
+
+/**
  * Returns the effective maximum stock receiving quantity for a given item.
  * Keg items allow up to at least {@link KEG_STOCK_RECEIPT_MAX_QTY} (150),
- * while other items use the configured {@code maxQty}.
+ * and any explicit `defaultStockReceiptQty` on the item is also permitted.
  */
 export function getEffectiveStockReceiptMaxQty(
   maxQty: number,
-  item?: { name?: string | null; sku?: string | null } | null
+  item?: {
+    name?: string | null;
+    sku?: string | null;
+    defaultStockReceiptQty?: number | null;
+  } | null
 ): number {
-  return isKegItem(item) ? Math.max(maxQty, KEG_STOCK_RECEIPT_MAX_QTY) : maxQty;
+  const kegOrGlobalMax = isKegItem(item)
+    ? Math.max(maxQty, KEG_STOCK_RECEIPT_MAX_QTY)
+    : maxQty;
+  const customDefault =
+    item?.defaultStockReceiptQty != null && item.defaultStockReceiptQty > 0
+      ? item.defaultStockReceiptQty
+      : 0;
+  return Math.max(kegOrGlobalMax, customDefault);
 }
 

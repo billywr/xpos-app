@@ -9,10 +9,15 @@ import {
   STOCK_RECEIPT_DIGITS_ONLY_KEY,
   STOCK_RECEIPT_SHOW_LIMIT_KEY,
   STOCK_RECEIPT_QTY_PRESETS,
+  DEFAULT_STOCK_RECEIPT_QTY,
   DEFAULT_KEG_RECEIPT_QTY,
+  DEFAULT_SODA_RECEIPT_QTY,
   KEG_STOCK_RECEIPT_MAX_QTY,
+  getDefaultStockReceiptQty,
   getEffectiveStockReceiptMaxQty,
+  getSuggestedStockReceiptQty,
   isKegItem,
+  isSodaItem,
 } from "./goodsReceiptSettings";
 
 describe("goodsReceiptSettings", () => {
@@ -186,6 +191,57 @@ describe("goodsReceiptSettings", () => {
       expect(getEffectiveStockReceiptMaxQty(99, { name: "Tusker Lager" })).toBe(99);
       expect(getEffectiveStockReceiptMaxQty(200, { name: "Tusker Lager" })).toBe(200);
       expect(getEffectiveStockReceiptMaxQty(99, null)).toBe(99);
+    });
+
+    it("permits custom defaultStockReceiptQty above global maxQty", () => {
+      expect(
+        getEffectiveStockReceiptMaxQty(99, {
+          name: "Bulk Pack",
+          defaultStockReceiptQty: 120,
+        })
+      ).toBe(120);
+    });
+  });
+
+  describe("isSodaItem & default stock receipt qty helpers", () => {
+    it("identifies soda items by name, SKU, or category name", () => {
+      expect(isSodaItem({ name: "Soda" })).toBe(true);
+      expect(isSodaItem({ name: "Fanta Soda 300ml" })).toBe(true);
+      expect(isSodaItem({ name: "Coca Cola", sku: "SODA-300" })).toBe(true);
+      expect(isSodaItem({ name: "Sprite 300ml" }, "Soda")).toBe(true);
+      expect(isSodaItem({ name: "Sprite 300ml" }, "Sodas")).toBe(true);
+      expect(isSodaItem({ name: "Tusker Lager" }, "Beers")).toBe(false);
+    });
+
+    it("suggests 50 for keg, 24 for soda, and 5 otherwise", () => {
+      expect(DEFAULT_STOCK_RECEIPT_QTY).toBe("5");
+      expect(DEFAULT_SODA_RECEIPT_QTY).toBe("24");
+      expect(getSuggestedStockReceiptQty({ name: "Senator Keg" })).toBe("50");
+      expect(getSuggestedStockReceiptQty({ name: "Sprite 300ml" }, "Sodas")).toBe("24");
+      expect(getSuggestedStockReceiptQty({ name: "Tusker Lager" }, "Beers")).toBe("5");
+    });
+
+    it("prefers catalog item defaultStockReceiptQty when set and falls back otherwise", () => {
+      expect(
+        getDefaultStockReceiptQty({
+          name: "Tusker Lager",
+          defaultStockReceiptQty: 12,
+        })
+      ).toBe("12");
+      expect(
+        getDefaultStockReceiptQty({
+          name: "KEG",
+          defaultStockReceiptQty: 60,
+        })
+      ).toBe("60");
+      expect(
+        getDefaultStockReceiptQty({
+          name: "Soda Crate",
+          defaultStockReceiptQty: null,
+        })
+      ).toBe("24");
+      expect(getDefaultStockReceiptQty({ name: "Tusker Lager" })).toBe("5");
+      expect(getDefaultStockReceiptQty(null)).toBe("");
     });
   });
 });

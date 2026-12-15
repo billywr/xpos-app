@@ -28,6 +28,7 @@ export interface Item {
   visibleInPos: boolean;
   buyingPrice: number | null;
   defaultSellingPrice: number | null;
+  defaultStockReceiptQty?: number | null;
   primaryImageUrl: string | null;
   hasPurchaseHistory?: boolean;
   barcode?: string | null;

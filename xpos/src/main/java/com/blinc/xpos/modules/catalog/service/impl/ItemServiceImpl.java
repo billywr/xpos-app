@@ -83,9 +83,11 @@ public class ItemServiceImpl implements ItemService {
       boolean active,
       BigDecimal buyingPrice,
       BigDecimal defaultSellingPrice,
+      BigDecimal defaultStockReceiptQty,
       Boolean visibleInPos) {
     BigDecimal effectiveSelling = active ? defaultSellingPrice : zeroMoney();
     validateBuyingAndSellingPrice(buyingPrice, effectiveSelling);
+    validateDefaultStockReceiptQty(defaultStockReceiptQty);
     var org = orgService.require(orgId);
     Item item = new Item();
     item.setOrg(org);
@@ -114,6 +116,7 @@ public class ItemServiceImpl implements ItemService {
     item.setActive(active);
     item.setBuyingPrice(buyingPrice);
     item.setDefaultSellingPrice(effectiveSelling);
+    item.setDefaultStockReceiptQty(defaultStockReceiptQty);
     item.setVisibleInPos(visibleInPos != null ? visibleInPos : true);
     Instant now = Instant.now(clock);
     item.setCreatedAt(now);
@@ -145,6 +148,13 @@ public class ItemServiceImpl implements ItemService {
     if (defaultSellingPrice.compareTo(buyingPrice) < 0) {
       throw new BadRequestException(
           "SELLING_PRICE_BELOW_BUYING", "Default selling price cannot be less than buying price.");
+    }
+  }
+
+  private static void validateDefaultStockReceiptQty(BigDecimal defaultStockReceiptQty) {
+    if (defaultStockReceiptQty != null && defaultStockReceiptQty.compareTo(BigDecimal.ZERO) <= 0) {
+      throw new BadRequestException(
+          "INVALID_DEFAULT_STOCK_QTY", "Default stock receipt quantity must be greater than zero.");
     }
   }
 
@@ -217,9 +227,11 @@ public class ItemServiceImpl implements ItemService {
       boolean active,
       BigDecimal buyingPrice,
       BigDecimal defaultSellingPrice,
+      BigDecimal defaultStockReceiptQty,
       Boolean visibleInPos) {
     BigDecimal effectiveSelling = active ? defaultSellingPrice : zeroMoney();
     validateBuyingAndSellingPrice(buyingPrice, effectiveSelling);
+    validateDefaultStockReceiptQty(defaultStockReceiptQty);
     Item item = require(orgId, itemId);
     Map<String, Object> before = itemSnapshot(item);
     item.setSku(sku);
@@ -244,6 +256,7 @@ public class ItemServiceImpl implements ItemService {
     item.setActive(active);
     item.setBuyingPrice(buyingPrice);
     item.setDefaultSellingPrice(effectiveSelling);
+    item.setDefaultStockReceiptQty(defaultStockReceiptQty);
     if (visibleInPos != null) {
       item.setVisibleInPos(visibleInPos);
     }
@@ -307,6 +320,10 @@ public class ItemServiceImpl implements ItemService {
         item.getBuyingPrice() != null ? item.getBuyingPrice() : BigDecimal.ZERO,
         "defaultSellingPrice",
         item.getDefaultSellingPrice() != null ? item.getDefaultSellingPrice() : BigDecimal.ZERO,
+        "defaultStockReceiptQty",
+        item.getDefaultStockReceiptQty() != null
+            ? item.getDefaultStockReceiptQty()
+            : BigDecimal.ZERO,
         "visibleInPos",
         item.isVisibleInPos());
   }

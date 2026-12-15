@@ -445,6 +445,7 @@ public class OrgContextServiceImpl implements OrgContextService {
         i.isVisibleInPos(),
         i.getBuyingPrice(),
         i.getDefaultSellingPrice(),
+        i.getDefaultStockReceiptQty(),
         primaryImageUrl,
         hasPurchaseHistory,
         i.getCreatedAt(),

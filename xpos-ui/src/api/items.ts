@@ -98,6 +98,7 @@ export interface CreateItemBody {
   active?: boolean;
   buyingPrice?: number | null;
   defaultSellingPrice?: number | null;
+  defaultStockReceiptQty?: number | null;
 
   visibleInPos?: boolean;
   imageUrl?: string | null;
@@ -122,6 +123,7 @@ export async function createItem(
       active: body.active ?? true,
       buyingPrice: body.buyingPrice ?? null,
       defaultSellingPrice: body.defaultSellingPrice ?? null,
+      defaultStockReceiptQty: body.defaultStockReceiptQty ?? null,
 
       visibleInPos: body.visibleInPos ?? true,
       imageUrl: body.imageUrl ?? null,
@@ -140,6 +142,7 @@ export interface UpdateItemBody {
   active?: boolean;
   buyingPrice?: number | null;
   defaultSellingPrice?: number | null;
+  defaultStockReceiptQty?: number | null;
 
   visibleInPos?: boolean;
   imageUrl?: string | null;
@@ -178,6 +181,7 @@ export async function updateItem(
         active: body.active ?? true,
         buyingPrice: body.buyingPrice ?? null,
         defaultSellingPrice: body.defaultSellingPrice ?? null,
+        defaultStockReceiptQty: body.defaultStockReceiptQty ?? null,
   
         visibleInPos: body.visibleInPos ?? true,
         imageUrl: body.imageUrl ?? null,

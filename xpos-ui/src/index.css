@@ -772,8 +772,16 @@ tr.bg-primary-50\/40 > .xpos-table-sticky-first {
 }
 
 /* Primary accent buttons & interactive elements */
+.dark .bg-primary-700,
+.dark .dark\:bg-primary-700,
+[data-theme]:not([data-theme=""]).dark .bg-primary-700,
+[data-theme]:not([data-theme=""]).dark .dark\:bg-primary-700 {
+  background-color: var(--accent-700) !important;
+}
 .dark .bg-primary-600,
-[data-theme]:not([data-theme=""]).dark .bg-primary-600 {
+.dark .dark\:bg-primary-600,
+[data-theme]:not([data-theme=""]).dark .bg-primary-600,
+[data-theme]:not([data-theme=""]).dark .dark\:bg-primary-600 {
   background-color: var(--accent-600) !important;
 }
 .dark .bg-primary-500,
@@ -819,9 +827,11 @@ tr.bg-primary-50\/40 > .xpos-table-sticky-first {
   border-color: var(--accent-500) !important;
   --tw-ring-color: var(--accent-500) !important;
 }
+.dark .dark\:border-primary-800\/50,
 .dark .dark\:border-primary-500\/50,
 .dark .dark\:border-primary-500\/40,
 .dark .dark\:border-primary-500\/30,
+[data-theme]:not([data-theme=""]).dark .dark\:border-primary-800\/50,
 [data-theme]:not([data-theme=""]).dark .dark\:border-primary-500\/50,
 [data-theme]:not([data-theme=""]).dark .dark\:border-primary-500\/40,
 [data-theme]:not([data-theme=""]).dark .dark\:border-primary-500\/30 {
@@ -829,6 +839,7 @@ tr.bg-primary-50\/40 > .xpos-table-sticky-first {
 }
 /* Active nav / selected state */
 .dark .dark\:bg-indigo-500\/30,
+.dark .dark\:bg-primary-950\/60,
 .dark .dark\:bg-primary-950\/40,
 .dark .dark\:bg-primary-900\/40,
 .dark .dark\:bg-primary-900\/30,
@@ -839,6 +850,7 @@ tr.bg-primary-50\/40 > .xpos-table-sticky-first {
 .dark .dark\:hover\:bg-primary-500\/30:hover,
 .dark .dark\:hover\:bg-primary-500\/20:hover,
 [data-theme]:not([data-theme=""]).dark .dark\:bg-indigo-500\/30,
+[data-theme]:not([data-theme=""]).dark .dark\:bg-primary-950\/60,
 [data-theme]:not([data-theme=""]).dark .dark\:bg-primary-950\/40,
 [data-theme]:not([data-theme=""]).dark .dark\:bg-primary-900\/40,
 [data-theme]:not([data-theme=""]).dark .dark\:bg-primary-900\/30,

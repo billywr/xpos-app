@@ -19,6 +19,7 @@ public record ItemResponse(
     boolean visibleInPos,
     BigDecimal buyingPrice,
     BigDecimal defaultSellingPrice,
+    BigDecimal defaultStockReceiptQty,
     String primaryImageUrl,
     boolean hasPurchaseHistory,
     Instant createdAt,

@@ -272,4 +272,83 @@ class ItemAdminControllerIT extends AbstractIntegrationTest {
     return UUID.fromString(
         objectMapper.readTree(result.getResponse().getContentAsString()).get("id").asText());
   }
+
+  @Test
+  void createAndUpdateDefaultStockReceiptQtyAndRejectNonPositive() throws Exception {
+    UUID orgId = createOrg();
+    UUID taxProfileId = createTaxProfile(orgId);
+
+    String createBody =
+        """
+        {
+          "sku":"SODA-24",
+          "name":"Soda Crate",
+          "itemType":"STOCK",
+          "taxProfileId":"%s",
+          "trackInventory":true,
+          "active":true,
+          "defaultStockReceiptQty":24
+        }
+        """
+            .formatted(taxProfileId);
+
+    MvcResult created =
+        mockMvc
+            .perform(
+                post("/api/v1/admin/orgs/" + orgId + "/items")
+                    .with(adminJwt())
+                    .contentType(APPLICATION_JSON)
+                    .content(createBody))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.defaultStockReceiptQty").value(24))
+            .andReturn();
+
+    UUID itemId =
+        UUID.fromString(
+            objectMapper.readTree(created.getResponse().getContentAsString()).get("id").asText());
+
+    String updateBody =
+        """
+        {
+          "sku":"SODA-24",
+          "name":"Soda Crate",
+          "itemType":"STOCK",
+          "taxProfileId":"%s",
+          "trackInventory":true,
+          "active":true,
+          "defaultStockReceiptQty":12
+        }
+        """
+            .formatted(taxProfileId);
+    mockMvc
+        .perform(
+            patch("/api/v1/admin/orgs/" + orgId + "/items/" + itemId)
+                .with(adminJwt())
+                .contentType(APPLICATION_JSON)
+                .content(updateBody))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.defaultStockReceiptQty").value(12));
+
+    String invalidBody =
+        """
+        {
+          "sku":"SODA-0",
+          "name":"Invalid Qty Item",
+          "itemType":"STOCK",
+          "taxProfileId":"%s",
+          "trackInventory":true,
+          "active":true,
+          "defaultStockReceiptQty":0
+        }
+        """
+            .formatted(taxProfileId);
+    mockMvc
+        .perform(
+            post("/api/v1/admin/orgs/" + orgId + "/items")
+                .with(adminJwt())
+                .contentType(APPLICATION_JSON)
+                .content(invalidBody))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("INVALID_DEFAULT_STOCK_QTY"));
+  }
 }

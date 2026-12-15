@@ -17,5 +17,6 @@ public record ItemCreateRequest(
     boolean active,
     BigDecimal buyingPrice,
     BigDecimal defaultSellingPrice,
+    BigDecimal defaultStockReceiptQty,
     Boolean visibleInPos,
     String imageUrl) {}

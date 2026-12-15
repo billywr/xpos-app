@@ -351,5 +351,56 @@ describe("ItemsListPage Download PDF", () => {
       expect(screen.queryByRole("columnheader", { name: /^barcode$/i })).not.toBeInTheDocument();
     });
   });
+
+  it("allows setting optional Default stock qty when creating a catalog item", async () => {
+    vi.mocked(itemsApi.createItem).mockResolvedValue({
+      ...mockItems[0],
+      id: "item-soda",
+      sku: "SODA-01",
+      name: "Coca Cola 300ml",
+      defaultStockReceiptQty: 24,
+    });
+
+    wrap(<ItemsListPage initialOrgId="org-1" />);
+
+    await waitFor(() => {
+      expect(screen.getByText("Tusker Lager")).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /add item/i }));
+
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByLabelText(/default stock qty/i)).toBeInTheDocument();
+
+    fireEvent.change(within(dialog).getByLabelText(/^name/i), {
+      target: { value: "Coca Cola 300ml" },
+    });
+    fireEvent.change(within(dialog).getByLabelText(/sku/i), {
+      target: { value: "SODA-01" },
+    });
+    fireEvent.change(within(dialog).getByLabelText(/buying price/i), {
+      target: { value: "35" },
+    });
+    fireEvent.change(within(dialog).getByLabelText(/selling price/i), {
+      target: { value: "60" },
+    });
+    fireEvent.change(within(dialog).getByLabelText(/default stock qty/i), {
+      target: { value: "24" },
+    });
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+
+    await waitFor(() => {
+      expect(itemsApi.createItem).toHaveBeenCalledWith(
+        "test-token",
+        "org-1",
+        expect.objectContaining({
+          sku: "SODA-01",
+          name: "Coca Cola 300ml",
+          defaultStockReceiptQty: 24,
+        })
+      );
+    });
+  });
 });
 

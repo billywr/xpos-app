@@ -24,6 +24,7 @@ public interface ItemService {
       boolean active,
       BigDecimal buyingPrice,
       BigDecimal defaultSellingPrice,
+      BigDecimal defaultStockReceiptQty,
       Boolean visibleInPos);
 
   Item require(UUID orgId, UUID itemId);
@@ -52,6 +53,7 @@ public interface ItemService {
       boolean active,
       BigDecimal buyingPrice,
       BigDecimal defaultSellingPrice,
+      BigDecimal defaultStockReceiptQty,
       Boolean visibleInPos);
 
   void delete(UUID orgId, UUID itemId);

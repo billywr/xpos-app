@@ -71,6 +71,9 @@ public class Item {
   @Column(name = "default_selling_price", precision = 18, scale = 2)
   private BigDecimal defaultSellingPrice;
 
+  @Column(name = "default_stock_receipt_qty", precision = 14, scale = 3)
+  private BigDecimal defaultStockReceiptQty;
+
   @Column(name = "visible_in_pos", nullable = false)
   private boolean visibleInPos = true;
 

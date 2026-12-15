@@ -94,6 +94,7 @@ public class ItemAdminController {
             request.active(),
             request.buyingPrice(),
             request.defaultSellingPrice(),
+            request.defaultStockReceiptQty(),
             request.visibleInPos());
     if (request.imageUrl() != null && !request.imageUrl().isBlank()) {
       itemImageService.add(orgId, item.getId(), request.imageUrl().trim(), 0, true);
@@ -151,6 +152,7 @@ public class ItemAdminController {
             request.active(),
             request.buyingPrice(),
             request.defaultSellingPrice(),
+            request.defaultStockReceiptQty(),
             request.visibleInPos());
     if (request.imageUrl() != null && !request.imageUrl().isBlank()) {
       for (ItemImage existing : itemImageService.listByItem(orgId, itemId)) {
@@ -198,6 +200,7 @@ public class ItemAdminController {
         item.isVisibleInPos(),
         item.getBuyingPrice(),
         item.getDefaultSellingPrice(),
+        item.getDefaultStockReceiptQty(),
         primaryImageUrl,
         hasPurchaseHistory,
         item.getCreatedAt(),

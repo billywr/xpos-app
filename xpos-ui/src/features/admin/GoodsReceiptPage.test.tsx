@@ -23,6 +23,7 @@ import * as branchesApi from "@/api/branches";
 import * as suppliersApi from "@/api/suppliers";
 import * as grnApi from "@/api/goodsReceiptNotes";
 import * as itemsApi from "@/api/items";
+import * as categoriesApi from "@/api/categories";
 import * as itemsPdfUtil from "@/utils/itemsPdf";
 import { formatDate, formatDateInput } from "@/utils/formatDate";
 
@@ -31,6 +32,7 @@ vi.mock("@/api/branches");
 vi.mock("@/api/suppliers");
 vi.mock("@/api/goodsReceiptNotes");
 vi.mock("@/api/items");
+vi.mock("@/api/categories");
 vi.mock("@/utils/itemsPdf");
 
 function wrap(
@@ -444,6 +446,16 @@ describe("GoodsReceiptPage Intelligence & Filters", () => {
         updatedAt: "2024-01-01T00:00:00Z",
       },
     ]);
+
+    vi.mocked(categoriesApi.fetchCategories).mockResolvedValue({
+      content: [],
+      totalElements: 0,
+      totalPages: 1,
+      size: 200,
+      number: 0,
+      first: true,
+      last: true,
+    });
   });
 
   it("renders stock receiving with initial 'All' range and switches to 'Today' to calculate today's KPI", async () => {
@@ -957,16 +969,20 @@ describe("GoodsReceiptPage Intelligence & Filters", () => {
       fireEvent.click(within(listbox).getByText("Tusker Lager"));
     });
 
-    // Item selected, but qty is still empty -> submit still disabled
+    // Item selected -> defaults qty to 5, so submit is enabled
+    const qtyInput = screen.getByDisplayValue("5");
+    expect(submitBtn).toBeEnabled();
+
+    // Clear qty -> submit becomes disabled
+    fireEvent.change(qtyInput, { target: { value: "" } });
     expect(submitBtn).toBeDisabled();
 
     // Enter qty 0 -> submit still disabled
-    const qtyInput = screen.getByPlaceholderText("0");
     fireEvent.change(qtyInput, { target: { value: "0" } });
     expect(submitBtn).toBeDisabled();
 
-    // Enter positive qty 5 -> submit becomes enabled!
-    fireEvent.change(qtyInput, { target: { value: "5" } });
+    // Enter positive qty 8 -> submit becomes enabled!
+    fireEvent.change(qtyInput, { target: { value: "8" } });
     expect(submitBtn).toBeEnabled();
   });
 
@@ -1672,7 +1688,7 @@ describe("GoodsReceiptPage Intelligence & Filters", () => {
     expect(qtyInput.value).toBe("150");
   });
 
-  it("clears default 50 quantity when switching from KEG to a non-keg item", async () => {
+  it("switches auto-filled default 50 quantity to 5 when switching from KEG to a standard item", async () => {
     wrap(<GoodsReceiptPage initialOrgId="org-1" initialBranchId="branch-1" />);
 
     await waitFor(() => {
@@ -1685,7 +1701,7 @@ describe("GoodsReceiptPage Intelligence & Filters", () => {
       expect(screen.getByRole("heading", { name: "Add stock" })).toBeInTheDocument();
     });
 
-    // Select KEG
+    // Select KEG -> defaults to 50
     const itemCombobox = screen.getByPlaceholderText("Search item name, SKU, barcode…");
     fireEvent.focus(itemCombobox);
     fireEvent.click(itemCombobox);
@@ -1697,7 +1713,7 @@ describe("GoodsReceiptPage Intelligence & Filters", () => {
 
     expect(screen.getByDisplayValue("50")).toBeInTheDocument();
 
-    // Switch to Tusker Lager
+    // Switch to Tusker Lager -> updates default qty to 5
     fireEvent.focus(itemCombobox);
     fireEvent.click(itemCombobox);
 
@@ -1706,8 +1722,117 @@ describe("GoodsReceiptPage Intelligence & Filters", () => {
       fireEvent.click(within(listbox).getByText("Tusker Lager"));
     });
 
-    // Qty should be reset to empty / placeholder 0
     expect(screen.queryByDisplayValue("50")).not.toBeInTheDocument();
+    expect(screen.getByDisplayValue("5")).toBeInTheDocument();
+  });
+
+  it("applies default qty 24 for soda, 5 for standard items, custom item default, and preserves manual edits", async () => {
+    vi.mocked(categoriesApi.fetchCategories).mockResolvedValue({
+      content: [
+        {
+          id: "cat-soda",
+          orgId: "org-1",
+          parentId: null,
+          name: "Soda",
+          type: "PRODUCT",
+          createdAt: "2024-01-01T00:00:00Z",
+          updatedAt: "2024-01-01T00:00:00Z",
+        },
+      ],
+      totalElements: 1,
+      totalPages: 1,
+      size: 200,
+      number: 0,
+      first: true,
+      last: true,
+    });
+    vi.mocked(itemsApi.fetchItems).mockResolvedValue({
+      content: [
+        {
+          id: "item-soda",
+          orgId: "org-1",
+          sku: "COLA-300",
+          name: "Coca Cola 300ml",
+          itemType: "STOCK",
+          categoryId: "cat-soda",
+          taxProfileId: null,
+          trackInventory: true,
+          active: true,
+          buyingPrice: 35,
+          defaultSellingPrice: 60,
+          baseUomId: null,
+          visibleInPos: true,
+          primaryImageUrl: null,
+          createdAt: "2024-01-01T00:00:00Z",
+          updatedAt: "2024-01-01T00:00:00Z",
+        },
+        {
+          id: "item-custom",
+          orgId: "org-1",
+          sku: "WINE-12",
+          name: "Reserve Wine",
+          itemType: "STOCK",
+          categoryId: null,
+          taxProfileId: null,
+          trackInventory: true,
+          active: true,
+          buyingPrice: 500,
+          defaultSellingPrice: 900,
+          defaultStockReceiptQty: 12,
+          baseUomId: null,
+          visibleInPos: true,
+          primaryImageUrl: null,
+          createdAt: "2024-01-01T00:00:00Z",
+          updatedAt: "2024-01-01T00:00:00Z",
+        },
+      ],
+      totalElements: 2,
+      totalPages: 1,
+      size: 500,
+      number: 0,
+      first: true,
+      last: true,
+    });
+
+    wrap(<GoodsReceiptPage initialOrgId="org-1" initialBranchId="branch-1" />);
+
+    await waitFor(() => {
+      expect(screen.getByText("Guinness bottle")).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /^add$/i }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("heading", { name: "Add stock" })).toBeInTheDocument();
+    });
+
+    const itemCombobox = screen.getByPlaceholderText("Search item name, SKU, barcode…");
+    fireEvent.focus(itemCombobox);
+    fireEvent.click(itemCombobox);
+    await waitFor(() => {
+      fireEvent.click(within(screen.getByRole("listbox")).getByText("Coca Cola 300ml"));
+    });
+    expect(screen.getByDisplayValue("24")).toBeInTheDocument();
+
+    // Switching to Reserve Wine (custom defaultStockReceiptQty = 12) pre-fills 12
+    fireEvent.focus(itemCombobox);
+    fireEvent.click(itemCombobox);
+    await waitFor(() => {
+      fireEvent.click(within(screen.getByRole("listbox")).getByText("Reserve Wine"));
+    });
+    const qtyInput = screen.getByDisplayValue("12");
+    expect(qtyInput).toBeInTheDocument();
+
+    // User manually enters 9 -> preserved when switching items
+    fireEvent.change(qtyInput, { target: { value: "9" } });
+    expect(qtyInput).toHaveValue("9");
+
+    fireEvent.focus(itemCombobox);
+    fireEvent.click(itemCombobox);
+    await waitFor(() => {
+      fireEvent.click(within(screen.getByRole("listbox")).getByText("Coca Cola 300ml"));
+    });
+    expect(screen.getByDisplayValue("9")).toBeInTheDocument();
   });
 
   it("respects TableCustomizationContext custom labels and column visibility", async () => {
@@ -1831,6 +1956,65 @@ describe("GoodsReceiptPage Intelligence & Filters", () => {
     // Buy price column was set to visible: false, so neither "Buy price" nor "Cost price" should be rendered
     expect(screen.queryByText("Cost price")).not.toBeInTheDocument();
     expect(screen.queryByText("Buy price")).not.toBeInTheDocument();
+  });
+
+  it("displays unique saved items count in a circular badge after Total and updates on filter", async () => {
+    vi.mocked(grnApi.fetchGoodsReceiptNotes).mockResolvedValue({
+      content: [
+        ...mockGrns,
+        {
+          id: "grn-dup-item",
+          orgId: "org-1",
+          branchId: "branch-1",
+          supplierId: "sup-2",
+          supplierName: "Kenya Wine Agencies",
+          purchaseOrderId: null,
+          receivedByStaffUserId: "user-1",
+          receivedAt: fiveDaysAgoIso,
+          createdAt: fiveDaysAgoIso,
+          active: true,
+          lines: [
+            {
+              id: "line-4",
+              grnId: "grn-dup-item",
+              itemId: "item-1",
+              itemName: "Guinness bottle",
+              barcode: "123456",
+              qty: 2,
+              uomId: null,
+              receivedUnitCost: 200,
+              createdAt: fiveDaysAgoIso,
+            },
+          ],
+        },
+      ],
+      totalElements: 4,
+      totalPages: 1,
+      size: 500,
+      number: 0,
+      first: true,
+      last: true,
+    });
+
+    wrap(<GoodsReceiptPage initialOrgId="org-1" initialBranchId="branch-1" />);
+
+    await waitFor(() => {
+      expect(screen.getAllByText("Guinness bottle").length).toBeGreaterThanOrEqual(1);
+    });
+
+    // 4 receipt lines total across 3 unique items (item-1 appears twice, item-2 once, item-3 once)
+    const headerTotal = screen.getByTestId("stock-header-total-badge");
+    expect(within(headerTotal).getByText("Total 10,400")).toBeInTheDocument();
+    const badge = within(headerTotal).getByLabelText("3 items");
+    expect(badge).toHaveTextContent("3");
+    expect(badge).toHaveClass("rounded-full");
+
+    // Switching to Today filters down to 1 unique item
+    fireEvent.click(screen.getByRole("button", { name: "Today" }));
+    await waitFor(() => {
+      expect(within(headerTotal).getByText("Total 2,000")).toBeInTheDocument();
+      expect(within(headerTotal).getByLabelText("1 items")).toHaveTextContent("1");
+    });
   });
 });
 
