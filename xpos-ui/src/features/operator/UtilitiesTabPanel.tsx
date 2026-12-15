@@ -736,7 +736,7 @@ export function UtilitiesTabPanel({
                 inputMode="decimal"
                 required
                 value={formAmount}
-                onChange={(e) => setFormAmount(formatAmountWithCommas(e.target.value))}
+                onChange={(e) => setFormAmount(formatAmountWithCommas(e.target.value, 6))}
                 placeholder="0.00"
                 className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500 dark:border-slate-600 dark:bg-slate-700 dark:text-white"
               />
@@ -905,7 +905,7 @@ export function UtilitiesTabPanel({
                 inputMode="decimal"
                 required
                 value={formAmount}
-                onChange={(e) => setFormAmount(formatAmountWithCommas(e.target.value))}
+                onChange={(e) => setFormAmount(formatAmountWithCommas(e.target.value, 6))}
                 placeholder="0.00"
                 className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500 dark:border-slate-600 dark:bg-slate-700 dark:text-white"
               />

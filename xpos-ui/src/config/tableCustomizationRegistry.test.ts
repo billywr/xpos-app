@@ -57,6 +57,7 @@ describe("tableCustomizationRegistry", () => {
     expect(tableIds).toContain("std-stock-count");
     expect(tableIds).toContain("suppliers");
     expect(tableIds).toContain("customer-debts");
+    expect(tableIds).toContain("debt-repayments");
     expect(tableIds).toContain("misc-expenses");
     expect(tableIds).toContain("staff");
   });

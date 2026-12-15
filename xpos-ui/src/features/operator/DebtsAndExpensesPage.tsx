@@ -30,6 +30,7 @@ import {
   type CustomerDebtResponse,
   type CustomerDebtCreateRequest,
   type CustomerDebtUpdateRequest,
+  type CustomerDebtRepaymentResponse,
 } from "@/api/debts";
 import { createCustomer } from "@/api/customers";
 import { fetchMe } from "@/api/me";
@@ -65,9 +66,18 @@ import {
   tableRowNoHead,
   tableRowNoCell,
 } from "@/components/ui";
-import { formatCurrency, formatAmount, formatPercent } from "@/utils/formatCurrency";
+import {
+  formatCurrency,
+  formatAmount,
+  formatPercent,
+  formatAmountWithCommas,
+  parseFormattedAmount,
+} from "@/utils/formatCurrency";
 import { formatDate } from "@/utils/formatDate";
-import { filterRowsBySearch } from "@/utils/tableSearchMatch";
+import {
+  buildDefaultSearchableText,
+  filterRowsBySearch,
+} from "@/utils/tableSearchMatch";
 import { getApiErrorMessage, getApiErrorRequestId } from "@/utils/apiError";
 import {
   allocateCustomerDebtPayment,
@@ -209,9 +219,21 @@ function statusQueryForFilter(filter: string): string | readonly string[] | unde
   return filter;
 }
 
-/** Locale-aware A→Z comparator by customer name (case-insensitive). */
-function debtByNameAsc(a: CustomerDebtResponse, b: CustomerDebtResponse): number {
-  return a.customerName.localeCompare(b.customerName, undefined, { sensitivity: "base" });
+/** Most recently saved/created debt first (descending createdAt). */
+function debtByCreatedDesc(a: CustomerDebtResponse, b: CustomerDebtResponse): number {
+  const aTime = Date.parse(a.createdAt);
+  const bTime = Date.parse(b.createdAt);
+  if (Number.isFinite(aTime) && Number.isFinite(bTime) && aTime !== bTime) {
+    return bTime - aTime;
+  }
+  return b.createdAt.localeCompare(a.createdAt);
+}
+
+/** Shows only the first name in the Issued by table column. */
+function formatIssuedByFirstName(issuedBy: string | null | undefined): string {
+  const trimmed = issuedBy?.trim();
+  if (!trimmed) return "—";
+  return trimmed.split(/\s+/)[0];
 }
 
 const DEBT_SORT: Record<string, (row: CustomerDebtResponse) => unknown> = {
@@ -226,6 +248,29 @@ const DEBT_SORT: Record<string, (row: CustomerDebtResponse) => unknown> = {
   created: (row: CustomerDebtResponse) => row.createdAt,
   notes: (row: CustomerDebtResponse) => row.notes ?? "",
 };
+
+const REPAYMENT_SORT: Record<string, (row: CustomerDebtRepaymentResponse) => unknown> = {
+  customerName: (row) => row.customerName,
+  paidOn: (row) => row.paidAt || row.paidDate,
+  debtDate: (row) => row.debtCreatedAt,
+  debtBefore: (row) => row.debtBalanceBefore,
+  repaid: (row) => row.paymentAmount,
+  debtAfter: (row) => row.debtBalanceAfter,
+  totalBefore: (row) => row.customerTotalBefore,
+  totalAfter: (row) => row.customerTotalAfter,
+  recordedBy: (row) => row.recordedByName ?? "",
+};
+
+const DEBT_SEARCH_ACCESSORS = Object.fromEntries(
+  Object.entries(DEBT_SORT).filter(([key]) => key !== "issuedBy")
+);
+
+function getDebtSearchableText(row: CustomerDebtResponse): string {
+  return buildDefaultSearchableText(
+    { ...row, issuedBy: null },
+    DEBT_SEARCH_ACCESSORS
+  );
+}
 
 /**
  * Sort key for expenses: prefer the "incurred by" person's name, fall back to
@@ -488,6 +533,7 @@ export function DebtsAndExpensesPage({
   // Debts state
   // -----------------------------------------------------------------------
   const debtsTableCustom = useTableCustomization("customer-debts");
+  const repaymentsTableCustom = useTableCustomization("debt-repayments");
   const expensesTableCustom = useTableCustomization("misc-expenses");
   const [debtsPage, setDebtsPage] = useState(0);
   const [debtsPageSize, setDebtsPageSize] = usePageSizeState("debts-panel", DEFAULT_DEBTS_PAGE_SIZE, [10, 20, 50, 100]);
@@ -531,7 +577,17 @@ export function DebtsAndExpensesPage({
     sortColumn: debtSortColumn,
     sortDirection: debtSortDirection,
     toggleSort: toggleDebtSort,
-  } = useTableSort("debts");
+  } = useTableSort("debts", {
+    getDefaultDirection: (col) => (col === "created" ? "desc" : "asc"),
+  });
+  const {
+    sortColumn: repaymentSortColumn,
+    sortDirection: repaymentSortDirection,
+    toggleSort: toggleRepaymentSort,
+  } = useTableSort("repayments", {
+    getDefaultDirection: (col) =>
+      col === "paidOn" || col === "debtDate" ? "desc" : "asc",
+  });
 
   const debtStatusFilterOptions = useMemo(
     () => STATUS_OPTIONS.map((opt) => ({ value: opt.value, label: opt.label })),
@@ -1164,13 +1220,12 @@ export function DebtsAndExpensesPage({
   // Debts derived data + handlers
   // -----------------------------------------------------------------------
   // We render from the bulk dataset (already fetched for search/totals), not
-  // the paginated API response — that lets us sort alphabetically A–Z across
-  // every page instead of just the visible 20 rows.
+  // the paginated API response — newest/last-saved debts appear first by default.
   const debts = useMemo(() => debtsData?.content ?? [], [debtsData]);
   const debtsAll = useMemo(() => debtsTotalPage?.content ?? [], [debtsTotalPage]);
   const baseDebts = useMemo(() => {
     const source = debtsAll.length > 0 ? debtsAll : debts;
-    return [...source].sort(debtByNameAsc);
+    return [...source].sort(debtByCreatedDesc);
   }, [debtsAll, debts]);
   const [debtSearchQuery, setDebtSearchQuery] = useState("");
   const debtSearchActive = debtSearchQuery.trim().length > 0;
@@ -1220,19 +1275,28 @@ export function DebtsAndExpensesPage({
     setRepaymentsPage(0);
   }, [effectiveFromDate, effectiveToDate, orgId, branchId]);
 
+  const sortedBranchRepayments = useMemo(
+    () =>
+      sortTableRows(
+        filteredBranchRepayments,
+        { column: repaymentSortColumn, direction: repaymentSortDirection },
+        (row, column) => REPAYMENT_SORT[column]?.(row) ?? null
+      ),
+    [filteredBranchRepayments, repaymentSortColumn, repaymentSortDirection]
+  );
   const repaymentsTotalPages = Math.max(
     1,
-    Math.ceil(filteredBranchRepayments.length / repaymentsPageSize)
+    Math.ceil(sortedBranchRepayments.length / repaymentsPageSize)
   );
   const safeRepaymentsPage = Math.min(repaymentsPage, repaymentsTotalPages - 1);
   const pagedBranchRepayments = useMemo(() => {
     const start = safeRepaymentsPage * repaymentsPageSize;
-    return filteredBranchRepayments.slice(start, start + repaymentsPageSize);
-  }, [filteredBranchRepayments, safeRepaymentsPage, repaymentsPageSize]);
+    return sortedBranchRepayments.slice(start, start + repaymentsPageSize);
+  }, [sortedBranchRepayments, safeRepaymentsPage, repaymentsPageSize]);
   const filteredDebts = useMemo(
     () =>
       debtSearchActive
-        ? filterRowsBySearch(baseDebts, debtSearchQuery, undefined, DEBT_SORT)
+        ? filterRowsBySearch(baseDebts, debtSearchQuery, getDebtSearchableText)
         : baseDebts,
     [baseDebts, debtSearchActive, debtSearchQuery]
   );
@@ -1338,7 +1402,8 @@ export function DebtsAndExpensesPage({
     }
     if (debtFormCustom.isFieldVisible("amount") && debtFormCustom.isFieldRequired("amount", true)) {
       const hasItems = debtFormBorrowedLines.length > 0 && borrowedItemsSubtotal > 0;
-      const hasAmount = Boolean(debtFormAmount.trim() && !isNaN(parseFloat(debtFormAmount)) && parseFloat(debtFormAmount) > 0);
+      const parsedManualAmount = parseFormattedAmount(debtFormAmount);
+      const hasAmount = Boolean(!isNaN(parsedManualAmount) && parsedManualAmount > 0);
       if (!hasItems && !hasAmount) return false;
     }
     if (debtFormCustom.isFieldVisible("recordedOn") && debtFormCustom.isFieldRequired("recordedOn", true)) {
@@ -1369,7 +1434,8 @@ export function DebtsAndExpensesPage({
 
   const isEditDebtFormValid = useMemo(() => {
     if (!editDebtCustomerName.trim()) return false;
-    if (!editDebtAmount.trim() || isNaN(parseFloat(editDebtAmount)) || parseFloat(editDebtAmount) <= 0) return false;
+    const parsed = parseFormattedAmount(editDebtAmount);
+    if (isNaN(parsed) || parsed <= 0) return false;
     return true;
   }, [editDebtCustomerName, editDebtAmount]);
 
@@ -1383,7 +1449,8 @@ export function DebtsAndExpensesPage({
       if (!expFormRecordedOn.trim()) return false;
     }
     if (expFormCustom.isFieldVisible("amount") && expFormCustom.isFieldRequired("amount", true)) {
-      if (!expFormAmount.trim() || isNaN(parseFloat(expFormAmount)) || parseFloat(expFormAmount) <= 0) return false;
+      const parsed = parseFormattedAmount(expFormAmount);
+      if (isNaN(parsed) || parsed <= 0) return false;
     }
     if (expFormCustom.isFieldVisible("category") && expFormCustom.isFieldRequired("category", true)) {
       if (!expFormCategory.trim()) return false;
@@ -1410,7 +1477,8 @@ export function DebtsAndExpensesPage({
 
   const isEditExpFormValid = useMemo(() => {
     if (expFormCustom.isFieldVisible("amount") && expFormCustom.isFieldRequired("amount", true)) {
-      if (!editExpAmount.trim() || isNaN(parseFloat(editExpAmount)) || parseFloat(editExpAmount) <= 0) return false;
+      const parsed = parseFormattedAmount(editExpAmount);
+      if (isNaN(parsed) || parsed <= 0) return false;
     }
     if (expFormCustom.isFieldVisible("category") && expFormCustom.isFieldRequired("category", true)) {
       if (!editExpCategory.trim()) return false;
@@ -1429,7 +1497,7 @@ export function DebtsAndExpensesPage({
     setEditDebtCustomerName(d.customerName);
     setEditDebtCustomerPhone(d.customerPhone ?? "");
     setEditDebtIssuedBy(d.issuedBy ?? "");
-    setEditDebtAmount(String(d.amount));
+    setEditDebtAmount(formatAmountWithCommas(String(d.amount)));
     setEditDebtDueDate(d.dueDate ?? "");
     setEditDebtNotes(d.notes ?? "");
     setDebtEditFormOpen(true);
@@ -1443,7 +1511,7 @@ export function DebtsAndExpensesPage({
       toast.error("Customer name is required.");
       return;
     }
-    const amount = parseFloat(editDebtAmount);
+    const amount = parseFormattedAmount(editDebtAmount);
     if (isNaN(amount) || amount <= 0) {
       toast.error("Enter a valid amount.");
       return;
@@ -1625,7 +1693,7 @@ export function DebtsAndExpensesPage({
     e.preventDefault();
     const isNameRequired = debtFormCustom.isFieldRequired("customerName", true);
     const name = debtFormCustomerName.trim() || (!isNameRequired ? "Customer" : "");
-    const manualAmount = parseFloat(debtFormAmount);
+    const manualAmount = parseFormattedAmount(debtFormAmount);
     const fromItems = debtFormBorrowedLines.length > 0 ? borrowedItemsSubtotal : 0;
     const amount =
       debtFormBorrowedLines.length > 0 ? Number(fromItems.toFixed(2)) : manualAmount;
@@ -1747,7 +1815,7 @@ export function DebtsAndExpensesPage({
 
   const openExpEditForm = (e: MiscExpenseResponse) => {
     setEditingExpense(e);
-    setEditExpAmount(String(e.amount));
+    setEditExpAmount(formatAmountWithCommas(String(e.amount)));
     setEditExpCategory(e.category || "Bills");
     setEditExpDescription(e.description ?? "");
     setEditExpIncurredBy(e.incurredBy?.trim() || incurredByOptions[0]?.value || "");
@@ -1758,7 +1826,7 @@ export function DebtsAndExpensesPage({
   const handleExpEditSubmit = async (ev: React.FormEvent) => {
     ev.preventDefault();
     if (!editingExpense) return;
-    const amount = parseFloat(editExpAmount);
+    const amount = parseFormattedAmount(editExpAmount);
     if (isNaN(amount) || amount <= 0) {
       toast.error("Enter a valid amount.");
       return;
@@ -1804,7 +1872,7 @@ export function DebtsAndExpensesPage({
 
   const handleExpSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const amount = parseFloat(expFormAmount);
+    const amount = parseFormattedAmount(expFormAmount);
     if (isNaN(amount) || amount <= 0) {
       toast.error("Enter a valid amount.");
       return;
@@ -1868,7 +1936,7 @@ export function DebtsAndExpensesPage({
         });
         let rows = [...(resp.content ?? [])];
         if (debtSearchActive) {
-          rows = filterRowsBySearch(rows, debtSearchQuery, undefined, DEBT_SORT);
+          rows = filterRowsBySearch(rows, debtSearchQuery, getDebtSearchableText);
         }
         rows = sortTableRows(
           rows,
@@ -2617,8 +2685,12 @@ export function DebtsAndExpensesPage({
                                       );
                                     case "issuedBy":
                                       return (
-                                        <td key={col.key} className={`${tdBase} text-slate-600 dark:text-slate-400`}>
-                                          {d.issuedBy ?? "—"}
+                                        <td
+                                          key={col.key}
+                                          className={`${tdBase} text-slate-600 dark:text-slate-400`}
+                                          title={d.issuedBy?.trim() || undefined}
+                                        >
+                                          {formatIssuedByFirstName(d.issuedBy)}
                                         </td>
                                       );
                                     case "createdAt":
@@ -2809,82 +2881,133 @@ export function DebtsAndExpensesPage({
                       <table className="w-full min-w-full divide-y divide-slate-200 dark:divide-slate-600 xl:min-w-[920px]">
                         <thead className="bg-slate-50 dark:bg-slate-700">
                           <tr>
-                            <TableRowNumberHead className={`${tableRowNoHead} ${debtsTableCustom.densityStyles.th}`} />
-                            <th className={`${debtsTableCustom.densityStyles.th} text-left font-semibold text-slate-700 dark:text-slate-300`}>
-                              Customer
-                            </th>
-                            <th className={`${debtsTableCustom.densityStyles.th} text-left font-semibold text-slate-700 dark:text-slate-300`}>
-                              Paid on
-                            </th>
-                            <th className={`${debtsTableCustom.densityStyles.th} text-left font-semibold text-slate-700 dark:text-slate-300`}>
-                              Debt date
-                            </th>
-                            <th className={`${debtsTableCustom.densityStyles.th} text-left font-semibold text-slate-700 dark:text-slate-300`}>
-                              Debt before
-                            </th>
-                            <th className={`${debtsTableCustom.densityStyles.th} text-left font-semibold text-slate-700 dark:text-slate-300`}>
-                              Repaid
-                            </th>
-                            <th className={`${debtsTableCustom.densityStyles.th} text-left font-semibold text-slate-700 dark:text-slate-300`}>
-                              Debt after
-                            </th>
-                            <th className={`${debtsTableCustom.densityStyles.th} text-left font-semibold text-slate-700 dark:text-slate-300`}>
-                              Total before
-                            </th>
-                            <th className={`${debtsTableCustom.densityStyles.th} text-left font-semibold text-slate-700 dark:text-slate-300`}>
-                              Total after
-                            </th>
-                            <th className={`${debtsTableCustom.densityStyles.th} text-left font-semibold text-slate-700 dark:text-slate-300`}>
-                              Recorded by
-                            </th>
+                            {repaymentsTableCustom.showRowNumbers && (
+                              <TableRowNumberHead className={`${tableRowNoHead} ${repaymentsTableCustom.densityStyles.th}`} />
+                            )}
+                            {repaymentsTableCustom.visibleColumns.map((col, colIdx) => {
+                              const alignCls =
+                                col.align === "right"
+                                  ? "text-right"
+                                  : col.align === "center"
+                                    ? "text-center"
+                                    : "text-left";
+                              const isSticky = colIdx === 0 || col.key === "customerName";
+                              return (
+                                <SortableTableHead
+                                  key={col.key}
+                                  columnKey={col.key}
+                                  label={col.label}
+                                  sortColumn={repaymentSortColumn}
+                                  sortDirection={repaymentSortDirection}
+                                  onSort={(column) => {
+                                    toggleRepaymentSort(column);
+                                    setRepaymentsPage(0);
+                                  }}
+                                  sortable={col.sortable !== false}
+                                  className={`${isSticky ? tableStickyHeadCell : ""} ${repaymentsTableCustom.densityStyles.th} ${alignCls} font-semibold text-slate-700 dark:text-slate-300`}
+                                />
+                              );
+                            })}
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-200 dark:divide-slate-600">
                           {pagedBranchRepayments.map((r, idx) => (
                             <tr
                               key={r.id}
-                              className={`${tableBodyRow} ${debtsTableCustom.zebraStriping && idx % 2 === 1 ? tableBodyRowZebra : ""}`}
+                              className={`${tableBodyRow} ${repaymentsTableCustom.zebraStriping && idx % 2 === 1 ? tableBodyRowZebra : ""}`}
                             >
-                              <TableRowNumberCell
-                                className={`${tableRowNoCell} ${debtsTableCustom.densityStyles.td}`}
-                                page={safeRepaymentsPage}
-                                pageSize={repaymentsPageSize}
-                                indexInPage={idx}
-                              />
-                              <td className={`${debtsTableCustom.densityStyles.td} font-bold text-slate-900 dark:text-white`}>
-                                <button
-                                  type="button"
-                                  onClick={() => openCustomerHistory(r.customerName)}
-                                  className="text-left hover:text-primary-600 hover:underline dark:hover:text-primary-400"
-                                  title={`View full repayment statement for ${r.customerName}`}
-                                >
-                                  {r.customerName}
-                                </button>
-                              </td>
-                              <td className={`${debtsTableCustom.densityStyles.td} whitespace-nowrap text-slate-700 dark:text-slate-300`}>
-                                {formatDate(r.paidDate || r.paidAt)}
-                              </td>
-                              <td className={`${debtsTableCustom.densityStyles.td} text-slate-600 dark:text-slate-400`}>
-                                {formatDate(r.debtCreatedAt)}
-                              </td>
-                              <td className={`${debtsTableCustom.densityStyles.td} tabular-nums text-slate-600 dark:text-slate-400`}>
-                                {formatAmount(r.debtBalanceBefore)}
-                              </td>
-                              <td className={`${debtsTableCustom.densityStyles.td} font-bold tabular-nums text-emerald-600 dark:text-emerald-400`}>
-                                {formatAmount(r.paymentAmount)}
-                              </td>
-                              <td className={`${debtsTableCustom.densityStyles.td} font-semibold tabular-nums text-slate-800 dark:text-slate-200`}>
-                                {formatAmount(r.debtBalanceAfter)}
-                              </td>
-                              <td className={`${debtsTableCustom.densityStyles.td} tabular-nums text-slate-600 dark:text-slate-400`}>
-                                {formatAmount(r.customerTotalBefore)}
-                              </td>
-                              <td className={`${debtsTableCustom.densityStyles.td} font-semibold tabular-nums text-slate-900 dark:text-white`}>
-                                {formatAmount(r.customerTotalAfter)}
-                              </td>
-                              <td className={`${debtsTableCustom.densityStyles.td} text-slate-600 dark:text-slate-400`}>
-                                {r.recordedByName ?? "—"}
-                              </td>
+                              {repaymentsTableCustom.showRowNumbers && (
+                                <TableRowNumberCell
+                                  className={`${tableRowNoCell} ${repaymentsTableCustom.densityStyles.td}`}
+                                  page={safeRepaymentsPage}
+                                  pageSize={repaymentsPageSize}
+                                  indexInPage={idx}
+                                />
+                              )}
+                              {repaymentsTableCustom.visibleColumns.map((col, colIdx) => {
+                                const alignCls =
+                                  col.align === "right"
+                                    ? "text-right"
+                                    : col.align === "center"
+                                      ? "text-center"
+                                      : "text-left";
+                                const tdBase = `${colIdx === 0 || col.key === "customerName" ? tableStickyFirstCell : ""} ${repaymentsTableCustom.densityStyles.td} ${alignCls}`;
+                                switch (col.key) {
+                                  case "customerName":
+                                    return (
+                                      <td key={col.key} className={`${tdBase} font-bold text-slate-900 dark:text-white`}>
+                                        <button
+                                          type="button"
+                                          onClick={() => openCustomerHistory(r.customerName)}
+                                          className="text-left hover:text-primary-600 hover:underline dark:hover:text-primary-400"
+                                          title={`View full repayment statement for ${r.customerName}`}
+                                        >
+                                          {r.customerName}
+                                        </button>
+                                      </td>
+                                    );
+                                  case "paidOn":
+                                    return (
+                                      <td key={col.key} className={`${tdBase} whitespace-nowrap text-slate-700 dark:text-slate-300`}>
+                                        {formatDate(r.paidDate || r.paidAt)}
+                                      </td>
+                                    );
+                                  case "debtDate":
+                                    return (
+                                      <td key={col.key} className={`${tdBase} text-slate-600 dark:text-slate-400`}>
+                                        {formatDate(r.debtCreatedAt)}
+                                      </td>
+                                    );
+                                  case "debtBefore":
+                                    return (
+                                      <td key={col.key} className={`${tdBase} tabular-nums`}>
+                                        <span className="text-slate-500 dark:text-slate-400">
+                                          {formatAmount(r.debtBalanceBefore)}
+                                        </span>
+                                      </td>
+                                    );
+                                  case "repaid":
+                                    return (
+                                      <td key={col.key} className={`${tdBase} tabular-nums`}>
+                                        <span className="font-bold text-emerald-600 dark:text-emerald-400">
+                                          {formatAmount(r.paymentAmount)}
+                                        </span>
+                                      </td>
+                                    );
+                                  case "debtAfter":
+                                    return (
+                                      <td key={col.key} className={`${tdBase} tabular-nums`}>
+                                        <span className="font-semibold text-rose-600 dark:text-rose-400">
+                                          {formatAmount(r.debtBalanceAfter)}
+                                        </span>
+                                      </td>
+                                    );
+                                  case "totalBefore":
+                                    return (
+                                      <td key={col.key} className={`${tdBase} tabular-nums`}>
+                                        <span className="font-medium text-slate-700 dark:text-slate-200">
+                                          {formatAmount(r.customerTotalBefore)}
+                                        </span>
+                                      </td>
+                                    );
+                                  case "totalAfter":
+                                    return (
+                                      <td key={col.key} className={`${tdBase} tabular-nums`}>
+                                        <span className="font-bold text-primary-600 dark:text-primary-400">
+                                          {formatAmount(r.customerTotalAfter)}
+                                        </span>
+                                      </td>
+                                    );
+                                  case "recordedBy":
+                                    return (
+                                      <td key={col.key} className={`${tdBase} text-slate-600 dark:text-slate-400`}>
+                                        {r.recordedByName ?? "—"}
+                                      </td>
+                                    );
+                                  default:
+                                    return null;
+                                }
+                              })}
                             </tr>
                           ))}
                         </tbody>
@@ -3310,12 +3433,11 @@ export function DebtsAndExpensesPage({
               ) : (
                 <input
                   id="debtAmount"
-                  type="number"
-                  step="0.01"
-                  min="0.01"
+                  type="text"
+                  inputMode="decimal"
                   required={debtFormCustom.isFieldRequired("amount", true)}
                   value={debtFormAmount}
-                  onChange={(e) => setDebtFormAmount(e.target.value)}
+                  onChange={(e) => setDebtFormAmount(formatAmountWithCommas(e.target.value, 6))}
                   placeholder={debtFormCustom.getFieldPlaceholder("amount", "0.00")}
                   className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900 shadow-sm focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500 dark:border-slate-600 dark:bg-slate-700 dark:text-white"
                 />
@@ -3494,7 +3616,7 @@ export function DebtsAndExpensesPage({
               </div>
               <div>
                 <label htmlFor="editDebtAmount" className="block text-sm font-medium text-slate-700 dark:text-slate-300">Amount *</label>
-                <input id="editDebtAmount" type="number" step="0.01" min="0.01" required value={editDebtAmount} onChange={(e) => setEditDebtAmount(e.target.value)} className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900 shadow-sm focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500 dark:border-slate-600 dark:bg-slate-700 dark:text-white" />
+                <input id="editDebtAmount" type="text" inputMode="decimal" required value={editDebtAmount} onChange={(e) => setEditDebtAmount(formatAmountWithCommas(e.target.value, 6))} className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900 shadow-sm focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500 dark:border-slate-600 dark:bg-slate-700 dark:text-white" />
               </div>
               <div className="col-span-1 sm:col-span-2">
                 <label htmlFor="editDebtDueDate" className="block text-sm font-medium text-slate-700 dark:text-slate-300">Due date</label>
@@ -3713,12 +3835,11 @@ export function DebtsAndExpensesPage({
               </label>
               <input
                 id="expAmount"
-                type="number"
-                step="0.01"
-                min="0.01"
+                type="text"
+                inputMode="decimal"
                 required={expFormCustom.isFieldRequired("amount", true)}
                 value={expFormAmount}
-                onChange={(e) => setExpFormAmount(e.target.value)}
+                onChange={(e) => setExpFormAmount(formatAmountWithCommas(e.target.value, 6))}
                 placeholder={expFormCustom.getFieldPlaceholder("amount", "0.00")}
                 className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900 shadow-sm focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500 dark:border-slate-600 dark:bg-slate-700 dark:text-white"
               />
@@ -3840,12 +3961,11 @@ export function DebtsAndExpensesPage({
                 </label>
                 <input
                   id="editExpAmount"
-                  type="number"
-                  step="0.01"
-                  min="0.01"
+                  type="text"
+                  inputMode="decimal"
                   required={expFormCustom.isFieldRequired("amount", true)}
                   value={editExpAmount}
-                  onChange={(e) => setEditExpAmount(e.target.value)}
+                  onChange={(e) => setEditExpAmount(formatAmountWithCommas(e.target.value, 6))}
                   placeholder={expFormCustom.getFieldPlaceholder("amount", "0.00")}
                   className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900 shadow-sm focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500 dark:border-slate-600 dark:bg-slate-700 dark:text-white"
                 />

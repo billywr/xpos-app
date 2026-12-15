@@ -1,5 +1,11 @@
 import { describe, it, expect } from "vitest";
-import { formatCurrency, formatAmount, formatPercent } from "./formatCurrency";
+import {
+  formatCurrency,
+  formatAmount,
+  formatPercent,
+  formatAmountWithCommas,
+  parseFormattedAmount,
+} from "./formatCurrency";
 
 describe("formatCurrency", () => {
   it("formats positive amount as KES", () => {
@@ -56,6 +62,21 @@ describe("formatPercent", () => {
     expect(formatPercent(null)).toBe("0.00%");
     expect(formatPercent(undefined)).toBe("0.00%");
     expect(formatPercent(Number.NaN)).toBe("0.00%");
+  });
+});
+
+describe("formatAmountWithCommas & parseFormattedAmount", () => {
+  it("formats thousands with commas and caps integer digits when maxIntegerDigits is provided", () => {
+    expect(formatAmountWithCommas("1000", 6)).toBe("1,000");
+    expect(formatAmountWithCommas("666666", 6)).toBe("666,666");
+    expect(formatAmountWithCommas("6666666", 6)).toBe("666,666");
+    expect(formatAmountWithCommas("123456.789", 6)).toBe("123,456.78");
+  });
+
+  it("parses comma-formatted strings back into numbers", () => {
+    expect(parseFormattedAmount("666,666")).toBe(666666);
+    expect(parseFormattedAmount("1,234.50")).toBe(1234.5);
+    expect(Number.isNaN(parseFormattedAmount(""))).toBe(true);
   });
 });
 

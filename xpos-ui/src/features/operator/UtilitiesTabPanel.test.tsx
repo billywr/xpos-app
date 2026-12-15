@@ -324,4 +324,24 @@ describe("UtilitiesTabPanel", () => {
       screen.queryByText(/Effective to month cannot be earlier than Effective from month/i)
     ).not.toBeInTheDocument();
   });
+
+  it("caps utility amount input at 6 integer digits with comma separators", async () => {
+    wrap(
+      <UtilitiesTabPanel
+        orgId="org-1"
+        branchId="branch-1"
+        branchName="Main Branch"
+        isCreateOpen={true}
+        setIsCreateOpen={vi.fn()}
+      />
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("Add recurring utility")).toBeInTheDocument();
+    });
+
+    const amountInput = screen.getByPlaceholderText("0.00");
+    fireEvent.change(amountInput, { target: { value: "5555555555" } });
+    expect(amountInput).toHaveValue("555,555");
+  });
 });

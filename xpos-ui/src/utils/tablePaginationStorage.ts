@@ -21,6 +21,7 @@ const STORAGE_PREFIX = "xpos-table-page-size:";
 const STORAGE_KEY_TO_TABLE_ID: Record<string, string> = {
   debts: "customer-debts",
   "debts-panel": "customer-debts",
+  "repayments-panel": "debt-repayments",
   "expenses-panel": "misc-expenses",
   utilities: "recurring-utilities",
   "stock-taking-schedules": "stock-schedules",

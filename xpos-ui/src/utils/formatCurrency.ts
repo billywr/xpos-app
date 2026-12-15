@@ -84,17 +84,32 @@ export function formatPercent(
  * Preserves decimal point and up to 2 decimal places.
  * Example: "1000" -> "1,000", "1000.5" -> "1,000.5", "1000.50" -> "1,000.50"
  */
-export function formatAmountWithCommas(raw: string): string {
+export function formatAmountWithCommas(
+  raw: string,
+  maxIntegerDigits?: number
+): string {
   if (!raw) return "";
   const clean = raw.replace(/,/g, "").replace(/[^0-9.]/g, "");
   if (!clean) return "";
 
   const parts = clean.split(".");
+  if (maxIntegerDigits != null && maxIntegerDigits > 0) {
+    parts[0] = parts[0].slice(0, maxIntegerDigits);
+  }
   parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 
   if (parts.length > 1) {
     return `${parts[0]}.${parts.slice(1).join("").slice(0, 2)}`;
   }
   return parts[0];
+}
+
+/**
+ * Parses a comma-formatted numeric string into a float (or NaN if empty/invalid).
+ */
+export function parseFormattedAmount(raw: string): number {
+  const cleaned = raw.replace(/,/g, "").trim();
+  if (!cleaned) return Number.NaN;
+  return Number.parseFloat(cleaned);
 }
 

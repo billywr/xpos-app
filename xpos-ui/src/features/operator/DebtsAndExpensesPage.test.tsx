@@ -8,6 +8,11 @@ import authReducer from "@/store/slices/authSlice";
 import orgContextReducer from "@/store/slices/orgContextSlice";
 import cartReducer from "@/store/slices/cartSlice";
 import { ToastProvider } from "@/contexts/ToastContext";
+import {
+  TableCustomizationContext,
+  type TableCustomizationContextValue,
+} from "@/contexts/TableCustomizationContext";
+import { TABLE_REGISTRY } from "@/config/tableCustomizationRegistry";
 import { DebtsAndExpensesPage } from "./DebtsAndExpensesPage";
 import * as debtsApi from "@/api/debts";
 
@@ -415,8 +420,8 @@ describe("DebtsAndExpensesPage debt repayment history", () => {
     expect(headers).toEqual([
       "No.",
       "Customer",
+      "Posted on",
       "Paid on",
-      "Debt date",
       "Debt before",
       "Repaid",
       "Debt after",
@@ -424,10 +429,16 @@ describe("DebtsAndExpensesPage debt repayment history", () => {
       "Total after",
       "Recorded by",
     ]);
-    const rowCells = screen.getAllByRole("cell").map((td) => td.textContent?.trim());
-    expect(rowCells[0]).toBe("1");
-    expect(rowCells[1]).toBe("Chris");
-    expect(rowCells[2]).toBe("15/12/2026");
+    const rowCells = screen.getAllByRole("cell");
+    expect(rowCells[0].textContent?.trim()).toBe("1");
+    expect(rowCells[1].textContent?.trim()).toBe("Chris");
+    expect(rowCells[2].textContent?.trim()).toBe("14/12/2026");
+    expect(rowCells[3].textContent?.trim()).toBe("15/12/2026");
+    expect(rowCells[4].querySelector("span")).toHaveClass("dark:text-slate-400");
+    expect(rowCells[5].querySelector("span")).toHaveClass("dark:text-emerald-400");
+    expect(rowCells[6].querySelector("span")).toHaveClass("dark:text-rose-400");
+    expect(rowCells[7].querySelector("span")).toHaveClass("dark:text-slate-200");
+    expect(rowCells[8].querySelector("span")).toHaveClass("dark:text-primary-400");
     expect(screen.getByText(/^total repaid$/i)).toBeInTheDocument();
   });
 
@@ -488,6 +499,358 @@ describe("DebtsAndExpensesPage debt repayment history", () => {
     });
     expect(screen.getAllByRole("cell")[0]).toHaveTextContent("11");
     expect(screen.queryByText("Customer 1")).not.toBeInTheDocument();
+  });
+
+  it("displays only the first name in the Issued by column", async () => {
+    const debtWithFullName: debtsApi.CustomerDebtResponse = {
+      id: "debt-issued-by",
+      customerId: "cust-1",
+      customerName: "Brayo",
+      customerPhone: null,
+      saleId: null,
+      amount: 230,
+      amountSettled: 0,
+      outstanding: 230,
+      currency: "KES",
+      dueDate: null,
+      status: "OPEN",
+      notes: null,
+      issuedBy: "Otongolo Brian",
+      createdByStaffUserId: "staff-1",
+      createdAt: "2026-10-28T10:00:00Z",
+    };
+
+    vi.mocked(debtsApi.fetchDebts).mockResolvedValue({
+      content: [debtWithFullName],
+      totalElements: 1,
+      totalPages: 1,
+      size: 20,
+      number: 0,
+      first: true,
+      last: true,
+    });
+
+    renderPage({}, "/debts?tab=debts");
+
+    await waitFor(() => {
+      expect(screen.getByText("Brayo")).toBeInTheDocument();
+    });
+    const issuedByCell = screen.getByTitle("Otongolo Brian");
+    expect(issuedByCell).toHaveTextContent("Otongolo");
+    expect(screen.queryByText("Otongolo Brian")).not.toBeInTheDocument();
+  });
+
+  it("excludes Issued by from the Search debts input", async () => {
+    const debts: debtsApi.CustomerDebtResponse[] = [
+      {
+        id: "debt-a",
+        customerId: "cust-1",
+        customerName: "Anto",
+        customerPhone: null,
+        saleId: null,
+        amount: 110,
+        amountSettled: 0,
+        outstanding: 110,
+        currency: "KES",
+        dueDate: null,
+        status: "OPEN",
+        notes: null,
+        issuedBy: "Otongolo Brian",
+        createdByStaffUserId: "staff-1",
+        createdAt: "2026-06-03T10:00:00Z",
+      },
+      {
+        id: "debt-b",
+        customerId: "cust-2",
+        customerName: "Chris",
+        customerPhone: null,
+        saleId: null,
+        amount: 220,
+        amountSettled: 0,
+        outstanding: 220,
+        currency: "KES",
+        dueDate: null,
+        status: "OPEN",
+        notes: null,
+        issuedBy: "Faith",
+        createdByStaffUserId: "staff-2",
+        createdAt: "2026-11-28T10:00:00Z",
+      },
+    ];
+
+    vi.mocked(debtsApi.fetchDebts).mockResolvedValue({
+      content: debts,
+      totalElements: 2,
+      totalPages: 1,
+      size: 20,
+      number: 0,
+      first: true,
+      last: true,
+    });
+
+    renderPage({}, "/debts?tab=debts");
+
+    await waitFor(() => {
+      expect(screen.getByText("Anto")).toBeInTheDocument();
+      expect(screen.getByText("Chris")).toBeInTheDocument();
+    });
+
+    const searchInput = screen.getByPlaceholderText("Search debts…");
+    fireEvent.change(searchInput, { target: { value: "Otongolo" } });
+
+    await waitFor(() => {
+      expect(screen.queryByText("Anto")).not.toBeInTheDocument();
+    });
+    expect(screen.queryByText("Chris")).not.toBeInTheDocument();
+
+    fireEvent.change(searchInput, { target: { value: "Anto" } });
+    await waitFor(() => {
+      expect(screen.getByText("Anto")).toBeInTheDocument();
+    });
+    expect(screen.queryByText("Chris")).not.toBeInTheDocument();
+  });
+
+  it("orders debts with the last saved (most recent createdAt) first by default", async () => {
+    const debts: debtsApi.CustomerDebtResponse[] = [
+      {
+        id: "debt-old",
+        customerId: "cust-1",
+        customerName: "Anto",
+        customerPhone: null,
+        saleId: null,
+        amount: 110,
+        amountSettled: 0,
+        outstanding: 110,
+        currency: "KES",
+        dueDate: null,
+        status: "OPEN",
+        notes: null,
+        issuedBy: "Faith",
+        createdByStaffUserId: "staff-1",
+        createdAt: "2026-06-03T10:00:00Z",
+      },
+      {
+        id: "debt-newest",
+        customerId: "cust-2",
+        customerName: "Sam",
+        customerPhone: null,
+        saleId: null,
+        amount: 250,
+        amountSettled: 0,
+        outstanding: 250,
+        currency: "KES",
+        dueDate: null,
+        status: "OPEN",
+        notes: null,
+        issuedBy: "Brian",
+        createdByStaffUserId: "staff-2",
+        createdAt: "2026-12-15T12:00:00Z",
+      },
+      {
+        id: "debt-mid",
+        customerId: "cust-3",
+        customerName: "Chris",
+        customerPhone: null,
+        saleId: null,
+        amount: 220,
+        amountSettled: 0,
+        outstanding: 220,
+        currency: "KES",
+        dueDate: null,
+        status: "OPEN",
+        notes: null,
+        issuedBy: "Brayo",
+        createdByStaffUserId: "staff-3",
+        createdAt: "2026-11-28T10:00:00Z",
+      },
+    ];
+
+    vi.mocked(debtsApi.fetchDebts).mockResolvedValue({
+      content: debts,
+      totalElements: 3,
+      totalPages: 1,
+      size: 20,
+      number: 0,
+      first: true,
+      last: true,
+    });
+
+    renderPage({}, "/debts?tab=debts");
+
+    await waitFor(() => {
+      expect(screen.getByText("Sam")).toBeInTheDocument();
+    });
+
+    const rows = screen.getAllByRole("row").slice(1);
+    expect(rows[0]).toHaveTextContent("Sam");
+    expect(rows[1]).toHaveTextContent("Chris");
+    expect(rows[2]).toHaveTextContent("Anto");
+  });
+
+  it("formats expense and debt capture amounts with commas and caps at 6 integer digits", async () => {
+    renderPage({}, "/debts?tab=expenses");
+
+    const recordExpenseBtn = await screen.findByRole("button", { name: /^record$/i });
+    fireEvent.click(recordExpenseBtn);
+
+    const expAmountInput = document.getElementById("expAmount") as HTMLInputElement;
+    expect(expAmountInput).toBeInTheDocument();
+    fireEvent.change(expAmountInput, { target: { value: "6666666" } });
+    expect(expAmountInput).toHaveValue("666,666");
+
+    fireEvent.click(screen.getByRole("button", { name: /cancel/i }));
+
+    const debtsTab = screen.getByRole("tab", { name: /^debts$/i });
+    fireEvent.click(debtsTab);
+
+    const recordDebtBtn = await screen.findByRole("button", { name: /record debt/i });
+    fireEvent.click(recordDebtBtn);
+
+    const debtAmountInput = document.getElementById("debtAmount") as HTMLInputElement;
+    expect(debtAmountInput).toBeInTheDocument();
+    fireEvent.change(debtAmountInput, { target: { value: "5555555" } });
+    expect(debtAmountInput).toHaveValue("555,555");
+  });
+
+  it("applies debt-repayments table customization settings (column visibility, labels, row numbers)", async () => {
+    vi.mocked(debtsApi.fetchBranchDebtRepayments).mockResolvedValue({
+      branchId: "branch-1",
+      customerName: null,
+      customerPhone: null,
+      debtId: null,
+      totalOriginal: 1000,
+      totalRepaid: 500,
+      currentOutstanding: 500,
+      trackedRepaid: 500,
+      untrackedLegacyRepaid: 0,
+      dailyTotals: [],
+      repayments: [
+        {
+          id: "rep-custom-1",
+          paymentBatchId: "batch-1",
+          debtId: "debt-1",
+          customerId: "cust-1",
+          customerName: "Chris",
+          customerPhone: null,
+          settlementMode: "SINGLE",
+          paymentAmount: 500,
+          debtOriginalAmount: 1000,
+          debtBalanceBefore: 1000,
+          debtBalanceAfter: 500,
+          customerTotalBefore: 1000,
+          customerTotalAfter: 500,
+          currency: "KES",
+          paidAt: "2026-12-15T12:00:00Z",
+          paidDate: "2026-12-15",
+          recordedByStaffUserId: "staff-1",
+          recordedByName: "billy",
+          debtCreatedAt: "2026-12-14T10:00:00Z",
+          debtNotes: null,
+          notes: null,
+        },
+      ],
+    });
+
+    const customColumns = TABLE_REGISTRY["debt-repayments"].columns.map((c) => ({
+      key: c.key,
+      label: c.key === "repaid" ? "Amount paid" : c.defaultLabel,
+      defaultLabel: c.defaultLabel,
+      customLabel: c.key === "repaid" ? "Amount paid" : undefined,
+      visible: c.key !== "debtDate",
+      defaultVisible: c.defaultVisible !== false,
+      canHide: c.canHide !== false,
+      order: c.defaultOrder,
+      defaultOrder: c.defaultOrder,
+      align: c.defaultAlign ?? ("left" as const),
+      sortable: c.sortable !== false,
+    }));
+
+    const mockTableCtx: TableCustomizationContextValue = {
+      isSaving: false,
+      getTableConfig: (id) => (id === "debt-repayments" ? customColumns : []),
+      getVisibleColumns: (id) =>
+        id === "debt-repayments" ? customColumns.filter((c) => c.visible) : [],
+      isColumnVisible: (id, key) =>
+        id === "debt-repayments"
+          ? customColumns.find((c) => c.key === key)?.visible ?? true
+          : true,
+      getColumnLabel: (id, key, fallback) =>
+        id === "debt-repayments"
+          ? customColumns.find((c) => c.key === key)?.label ?? fallback ?? key
+          : fallback ?? key,
+      getColumnAlign: () => "left",
+      getTableDensity: () => "compact",
+      getTablePageSize: () => 10,
+      getShowRowNumbers: (id) => id !== "debt-repayments",
+      getZebraStriping: () => true,
+      setColumnVisibility: vi.fn(),
+      setColumnLabel: vi.fn(),
+      setColumnAlign: vi.fn(),
+      moveColumnOrder: vi.fn(),
+      setColumnOrder: vi.fn(),
+      setTableDensity: vi.fn(),
+      setTablePageSize: vi.fn(),
+      setShowRowNumbers: vi.fn(),
+      setZebraStriping: vi.fn(),
+      resetTableToDefaults: vi.fn(),
+      resetAllTablesToDefaults: vi.fn(),
+    };
+
+    const store = configureStore({
+      reducer: {
+        auth: authReducer,
+        orgContext: orgContextReducer,
+        cart: cartReducer,
+      },
+      preloadedState: {
+        auth: {
+          token: "test-token",
+          iamUserId: "user-1",
+          username: "testuser",
+          expiresAt: null,
+          refreshToken: null,
+          roles: ["OPERATOR"],
+        },
+        orgContext: {
+          orgId: "org-1",
+          orgName: "Acme",
+          branchId: "branch-1",
+          branchName: "Main Branch",
+          terminalId: "term-1",
+          terminalCode: null,
+          terminalName: "T1",
+        },
+      },
+    });
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+
+    render(
+      <Provider store={store}>
+        <QueryClientProvider client={queryClient}>
+          <MemoryRouter initialEntries={["/debts?tab=repayment"]}>
+            <ToastProvider>
+              <TableCustomizationContext.Provider value={mockTableCtx}>
+                <DebtsAndExpensesPage />
+              </TableCustomizationContext.Provider>
+            </ToastProvider>
+          </MemoryRouter>
+        </QueryClientProvider>
+      </Provider>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("Chris")).toBeInTheDocument();
+    });
+
+    const headers = screen.getAllByRole("columnheader").map((th) =>
+      th.textContent?.replace(/[↑↓\s]+$/g, "").trim()
+    );
+    expect(headers).not.toContain("No.");
+    expect(headers).not.toContain("Posted on");
+    expect(headers).toContain("Amount paid");
+    expect(headers).not.toContain("Repaid");
   });
 });
 
