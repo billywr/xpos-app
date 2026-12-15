@@ -3,6 +3,7 @@ package com.blinc.xpos.modules.inventory.repository;
 import com.blinc.xpos.modules.inventory.domain.GrnLine;
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -21,6 +22,17 @@ public interface GrnLineRepository extends JpaRepository<GrnLine, UUID> {
       """)
   List<GrnLine> findByGrnIdOrderByCreatedAt(@Param("grnId") UUID grnId);
 
+  @Query(
+      """
+      select l from GrnLine l
+      join fetch l.grn
+      join fetch l.item
+      left join fetch l.uom
+      where l.grn.id in :grnIds
+      order by l.createdAt
+      """)
+  List<GrnLine> findByGrnIdInOrderByCreatedAt(@Param("grnIds") Collection<UUID> grnIds);
+
   /**
    * Distinct unit costs for an item in the org on GRNs other than {@code excludeGrnId}. When {@code
    * excludeGrnId} is null, includes all GRNs.
@@ -38,6 +50,25 @@ public interface GrnLineRepository extends JpaRepository<GrnLine, UUID> {
   List<BigDecimal> findDistinctReceivedUnitCostsByOrgAndItemExcludingGrn(
       @Param("orgId") UUID orgId,
       @Param("itemId") UUID itemId,
+      @Param("excludeGrnId") UUID excludeGrnId);
+
+  /**
+   * Batch query of distinct (itemId, receivedUnitCost) pairs across multiple items in an org,
+   * excluding {@code excludeGrnId} when non-null.
+   */
+  @Query(
+      """
+      select distinct l.item.id, l.receivedUnitCost from GrnLine l
+      join l.grn g
+      join l.item i
+      where g.org.id = :orgId and l.item.id in :itemIds
+      and i.active = true
+      and g.active = true
+      and (:excludeGrnId is null or g.id <> :excludeGrnId)
+      """)
+  List<Object[]> findDistinctUnitCostRowsByOrgAndItemIdsExcludingGrn(
+      @Param("orgId") UUID orgId,
+      @Param("itemIds") Collection<UUID> itemIds,
       @Param("excludeGrnId") UUID excludeGrnId);
 
   /**

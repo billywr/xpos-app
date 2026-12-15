@@ -61,6 +61,25 @@ public class UomServiceImpl implements UomService {
 
   @Override
   @Transactional(readOnly = true)
+  public java.util.Map<UUID, Uom> requireBatch(UUID orgId, java.util.Collection<UUID> uomIds) {
+    if (uomIds == null || uomIds.isEmpty()) {
+      return java.util.Map.of();
+    }
+    java.util.Set<UUID> uniqueIds = new java.util.LinkedHashSet<>(uomIds);
+    java.util.Map<UUID, Uom> byId = new java.util.HashMap<>(uniqueIds.size());
+    for (Uom u : uomRepository.findAllByIdInAndOrgId(uniqueIds, orgId)) {
+      byId.put(u.getId(), u);
+    }
+    for (UUID id : uniqueIds) {
+      if (!byId.containsKey(id)) {
+        throw new NotFoundException("UOM_NOT_FOUND", "Unit of measure not found");
+      }
+    }
+    return byId;
+  }
+
+  @Override
+  @Transactional(readOnly = true)
   public Page<Uom> list(UUID orgId, Pageable pageable) {
     orgService.require(orgId);
     return uomRepository.findAllByOrgId(orgId, pageable);

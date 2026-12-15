@@ -11,3 +11,5 @@ spring:
 xpos:
   mpesa:
     callback-url: https://example.com/api/v1/integrations/mpesa/stk/callback
+  std-stock-count:
+    async-grn-sync: false

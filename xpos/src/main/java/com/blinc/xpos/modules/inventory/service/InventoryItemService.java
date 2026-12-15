@@ -14,6 +14,12 @@ public interface InventoryItemService {
   /** Increments on-hand qty (e.g. on GRN). Creates InventoryItem if it does not exist. */
   void incrementOnHand(UUID orgId, UUID branchId, UUID itemId, BigDecimal qty);
 
+  /**
+   * Batch increments on-hand qty for multiple items in a branch in bulk. Creates missing
+   * InventoryItem rows and persists updates in a single batch.
+   */
+  void incrementOnHandBatch(UUID orgId, UUID branchId, Map<UUID, BigDecimal> qtyByItemId);
+
   /** Decrements on-hand qty (e.g. on sale). Throws if insufficient stock. */
   void decrementOnHand(UUID orgId, UUID branchId, UUID itemId, BigDecimal qty);
 

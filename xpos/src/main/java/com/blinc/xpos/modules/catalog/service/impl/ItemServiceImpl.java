@@ -171,6 +171,32 @@ public class ItemServiceImpl implements ItemService {
 
   @Override
   @Transactional(readOnly = true)
+  public Map<UUID, Item> requireActiveBatch(UUID orgId, java.util.Collection<UUID> itemIds) {
+    if (itemIds == null || itemIds.isEmpty()) {
+      return Map.of();
+    }
+    java.util.Set<UUID> uniqueIds = new java.util.LinkedHashSet<>(itemIds);
+    Map<UUID, Item> byId = new java.util.HashMap<>(uniqueIds.size());
+    for (Item item : itemRepository.findAllByIdInAndOrgId(uniqueIds, orgId)) {
+      byId.put(item.getId(), item);
+    }
+    for (UUID id : uniqueIds) {
+      Item item = byId.get(id);
+      if (item == null) {
+        throw new NotFoundException("ITEM_NOT_FOUND", "Item not found");
+      }
+      if (!Boolean.TRUE.equals(item.getActive())) {
+        throw new BadRequestException(
+            "ITEM_INACTIVE",
+            "This catalog item is inactive. Reactivate it in Catalog before stock, sales,"
+                + " or pricing.");
+      }
+    }
+    return byId;
+  }
+
+  @Override
+  @Transactional(readOnly = true)
   public Page<Item> list(UUID orgId, UUID categoryId, Pageable pageable) {
     orgService.require(orgId);
     return itemRepository.findAllByOrgIdAndCategoryId(orgId, categoryId, pageable);

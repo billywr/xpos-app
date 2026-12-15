@@ -59,6 +59,7 @@ xpos:
     production:
       base-url: https://api.safaricom.co.ke
   std-stock-count:
+    async-grn-sync: true
     auto-sync:
       enabled: true
       cron: "0 */15 * * * ?"

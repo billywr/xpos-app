@@ -13,9 +13,13 @@ import com.blinc.xpos.modules.inventory.repository.GrnLineRepository;
 import com.blinc.xpos.modules.inventory.service.GoodsReceiptNoteService;
 import com.blinc.xpos.modules.organization.service.StaffAuthorizationService;
 import jakarta.validation.Valid;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -93,9 +97,28 @@ public class GoodsReceiptNoteAdminController {
       @RequestParam(name = "includeInactive", defaultValue = "false") boolean includeInactive,
       Pageable pageable) {
     Pageable normalized = pageRequestFactory.normalize(pageable, Sort.by("createdAt").descending());
-    return grnService
-        .listByBranch(orgId, branchId, includeInactive, normalized)
-        .map(this::toResponse);
+    Page<GoodsReceiptNote> page =
+        grnService.listByBranch(orgId, branchId, includeInactive, normalized);
+    List<GoodsReceiptNote> grns = page.getContent();
+    if (grns.isEmpty()) {
+      return page.map(this::toResponse);
+    }
+    List<UUID> grnIds = grns.stream().map(GoodsReceiptNote::getId).toList();
+    List<GrnLine> allLines = grnLineRepository.findByGrnIdInOrderByCreatedAt(grnIds);
+    Map<UUID, List<GrnLine>> linesByGrnId = new HashMap<>(grns.size());
+    Set<UUID> allItemIds = new LinkedHashSet<>();
+    for (GrnLine line : allLines) {
+      linesByGrnId.computeIfAbsent(line.getGrn().getId(), k -> new ArrayList<>()).add(line);
+      allItemIds.add(line.getItem().getId());
+    }
+    Map<UUID, String> itemIdToBarcode =
+        allItemIds.isEmpty()
+            ? Map.of()
+            : itemBarcodeService.getFirstBarcodeByItemIds(orgId, new ArrayList<>(allItemIds));
+    return page.map(
+        grn ->
+            toResponseWithLines(
+                grn, linesByGrnId.getOrDefault(grn.getId(), List.of()), itemIdToBarcode));
   }
 
   @PatchMapping("/{grnId}")
@@ -145,6 +168,11 @@ public class GoodsReceiptNoteAdminController {
     List<UUID> itemIds = lines.stream().map(l -> l.getItem().getId()).toList();
     Map<UUID, String> itemIdToBarcode =
         itemBarcodeService.getFirstBarcodeByItemIds(grn.getOrg().getId(), itemIds);
+    return toResponseWithLines(grn, lines, itemIdToBarcode);
+  }
+
+  private GoodsReceiptNoteResponse toResponseWithLines(
+      GoodsReceiptNote grn, List<GrnLine> lines, Map<UUID, String> itemIdToBarcode) {
     List<GrnLineResponse> lineResponses =
         lines.stream()
             .map(l -> toLineResponse(l, itemIdToBarcode.get(l.getItem().getId())))

@@ -39,6 +39,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -56,6 +58,11 @@ public class GoodsReceiptNoteServiceImpl implements GoodsReceiptNoteService {
 
   private record GrnLineKey(UUID itemId, UUID uomId) {}
 
+  private record PreloadedLineDeps(
+      Map<UUID, Item> itemsById,
+      Map<UUID, Uom> uomsById,
+      Map<UUID, List<BigDecimal>> priorCostsByItemId) {}
+
   private final GoodsReceiptNoteRepository grnRepository;
   private final GrnLineRepository grnLineRepository;
   private final StockMovementRepository stockMovementRepository;
@@ -67,7 +74,11 @@ public class GoodsReceiptNoteServiceImpl implements GoodsReceiptNoteService {
   private final ItemService itemService;
   private final UomService uomService;
   private final StdStockCountService stdStockCountService;
+  private final ApplicationEventPublisher eventPublisher;
   private final Clock clock;
+
+  @Value("${xpos.std-stock-count.async-grn-sync:true}")
+  private boolean asyncGrnSync = true;
 
   @SuppressWarnings("checkstyle:ParameterNumber")
   public GoodsReceiptNoteServiceImpl(
@@ -82,6 +93,7 @@ public class GoodsReceiptNoteServiceImpl implements GoodsReceiptNoteService {
       ItemService itemService,
       UomService uomService,
       StdStockCountService stdStockCountService,
+      ApplicationEventPublisher eventPublisher,
       Clock clock) {
     this.grnRepository = Objects.requireNonNull(grnRepository, "grnRepository");
     this.grnLineRepository = Objects.requireNonNull(grnLineRepository, "grnLineRepository");
@@ -98,7 +110,12 @@ public class GoodsReceiptNoteServiceImpl implements GoodsReceiptNoteService {
     this.uomService = Objects.requireNonNull(uomService, "uomService");
     this.stdStockCountService =
         Objects.requireNonNull(stdStockCountService, "stdStockCountService");
+    this.eventPublisher = Objects.requireNonNull(eventPublisher, "eventPublisher");
     this.clock = Objects.requireNonNull(clock, "clock");
+  }
+
+  void setAsyncGrnSync(boolean asyncGrnSync) {
+    this.asyncGrnSync = asyncGrnSync;
   }
 
   @Override
@@ -158,9 +175,17 @@ public class GoodsReceiptNoteServiceImpl implements GoodsReceiptNoteService {
     String tz = branch.getTimezone();
     ZoneId zone = tz != null && !tz.isBlank() ? ZoneId.of(tz) : GOODS_RECEIPT_MERGE_DAY_ZONE;
     LocalDate businessDate = effectiveReceivedAt.atZone(zone).toLocalDate();
-    stdStockCountService.syncSnapshotsForDate(orgId, branchId, businessDate);
+    triggerSnapshotSync(orgId, branchId, businessDate);
 
     return grn;
+  }
+
+  private void triggerSnapshotSync(UUID orgId, UUID branchId, LocalDate businessDate) {
+    if (asyncGrnSync) {
+      eventPublisher.publishEvent(new GrnSnapshotsSyncEvent(orgId, branchId, businessDate));
+    } else {
+      stdStockCountService.syncSnapshotsForDate(orgId, branchId, businessDate);
+    }
   }
 
   private static Instant startOfMergeZoneDay(Instant instant, ZoneId zone) {
@@ -206,6 +231,46 @@ public class GoodsReceiptNoteServiceImpl implements GoodsReceiptNoteService {
     return item.getBuyingPrice();
   }
 
+  private PreloadedLineDeps preloadForLineRequests(
+      UUID orgId, UUID excludeGrnId, List<GrnLineRequest> requests) {
+    Set<UUID> itemIds = new LinkedHashSet<>();
+    Set<UUID> uomIds = new LinkedHashSet<>();
+    for (GrnLineRequest req : requests) {
+      if (req.qty() == null || req.qty().compareTo(BigDecimal.ZERO) <= 0) {
+        throw new IllegalArgumentException("Line qty must be positive");
+      }
+      itemIds.add(req.itemId());
+      if (req.uomId() != null) {
+        uomIds.add(req.uomId());
+      }
+    }
+    return preloadItemsUomsAndCosts(orgId, excludeGrnId, itemIds, uomIds);
+  }
+
+  private PreloadedLineDeps preloadItemsUomsAndCosts(
+      UUID orgId, UUID excludeGrnId, Set<UUID> itemIds, Set<UUID> uomIds) {
+    Map<UUID, Item> itemsById =
+        itemIds.isEmpty() ? Map.of() : itemService.requireActiveBatch(orgId, itemIds);
+    Map<UUID, Uom> uomsById = uomIds.isEmpty() ? Map.of() : uomService.requireBatch(orgId, uomIds);
+    Set<UUID> itemsWithoutBuyingPrice = new LinkedHashSet<>();
+    for (Item item : itemsById.values()) {
+      if (item.getBuyingPrice() == null) {
+        itemsWithoutBuyingPrice.add(item.getId());
+      }
+    }
+    Map<UUID, List<BigDecimal>> priorCostsByItemId = new HashMap<>();
+    if (!itemsWithoutBuyingPrice.isEmpty()) {
+      for (Object[] row :
+          grnLineRepository.findDistinctUnitCostRowsByOrgAndItemIdsExcludingGrn(
+              orgId, itemsWithoutBuyingPrice, excludeGrnId)) {
+        priorCostsByItemId
+            .computeIfAbsent((UUID) row[0], k -> new ArrayList<>())
+            .add((BigDecimal) row[1]);
+      }
+    }
+    return new PreloadedLineDeps(itemsById, uomsById, priorCostsByItemId);
+  }
+
   /**
    * Enforces one unit cost per item for stock receipts when the item has no catalog buying price:
    * new lines must match prior GRN unit costs for the org. When buying price is set, it is the
@@ -213,14 +278,12 @@ public class GoodsReceiptNoteServiceImpl implements GoodsReceiptNoteService {
    * price overrides.
    */
   private void assertGrnLineResolvedUnitCostAllowed(
-      UUID orgId,
-      UUID excludeGrnId,
-      UUID itemId,
+      Item item,
       BigDecimal resolvedUnitCost,
-      String itemDisplayName,
-      BigDecimal mergeIntoExistingLinePreviousCostOrNull) {
+      BigDecimal mergeIntoExistingLinePreviousCostOrNull,
+      Map<UUID, List<BigDecimal>> priorCostsByItemId) {
     Objects.requireNonNull(resolvedUnitCost, "resolvedUnitCost");
-    Item item = itemService.requireActive(orgId, itemId);
+    String itemDisplayName = item.getName();
     if (item.getBuyingPrice() != null) {
       if (item.getBuyingPrice().compareTo(resolvedUnitCost) != 0) {
         throw new ConflictException(
@@ -231,9 +294,7 @@ public class GoodsReceiptNoteServiceImpl implements GoodsReceiptNoteService {
       }
       return;
     }
-    List<BigDecimal> fromOtherGrns =
-        grnLineRepository.findDistinctReceivedUnitCostsByOrgAndItemExcludingGrn(
-            orgId, itemId, excludeGrnId);
+    List<BigDecimal> fromOtherGrns = priorCostsByItemId.getOrDefault(item.getId(), List.of());
     if (fromOtherGrns.size() > 1) {
       throw new ConflictException(
           "GRN_ITEM_UNIT_COST_AMBIGUOUS",
@@ -264,29 +325,46 @@ public class GoodsReceiptNoteServiceImpl implements GoodsReceiptNoteService {
     }
   }
 
-  private void persistStockInForGrn(
+  private GrnLine buildGrnLine(
       GoodsReceiptNote grn,
       Item item,
       Uom uom,
       BigDecimal qty,
       BigDecimal unitCost,
+      Instant createdAt) {
+    GrnLine line = new GrnLine();
+    line.setOrg(grn.getOrg());
+    line.setGrn(grn);
+    line.setItem(item);
+    line.setQty(qty);
+    line.setUom(uom);
+    line.setReceivedUnitCost(unitCost);
+    line.setCreatedAt(createdAt);
+    return line;
+  }
+
+  private StockMovement buildGrnStockMovement(
+      GoodsReceiptNote grn,
+      Item item,
+      Uom uom,
+      MovementType movementType,
+      BigDecimal qty,
+      BigDecimal unitCost,
       StaffUser staffUser,
-      Instant now) {
+      Instant createdAt) {
     StockMovement mov = new StockMovement();
     mov.setOrg(grn.getOrg());
     mov.setBranch(grn.getBranch());
     mov.setItem(item);
-    mov.setMovementType(MovementType.IN);
+    mov.setMovementType(movementType);
     mov.setQty(qty);
     mov.setUom(uom);
     mov.setUnitCost(unitCost);
     mov.setSourceType(SourceType.GRN);
     mov.setSourceId(grn.getId());
     mov.setCreatedBy(staffUser);
-    mov.setCreatedAt(now);
-    stockMovementRepository.save(mov);
-    inventoryItemService.incrementOnHand(
-        grn.getOrg().getId(), grn.getBranch().getId(), item.getId(), qty);
+    mov.setCreatedAt(createdAt);
+    return mov;
   }
 
   private GrnLine findGrnLineWithItemAndUom(List<GrnLine> lines, UUID itemId, Uom uom) {
@@ -347,6 +425,30 @@ public class GoodsReceiptNoteServiceImpl implements GoodsReceiptNoteService {
     Set<GrnLineKey> allKeys = new LinkedHashSet<>();
     allKeys.addAll(oldQtyByKey.keySet());
     allKeys.addAll(newReqByKey.keySet());
+
+    Set<UUID> deltaItemIds = new LinkedHashSet<>();
+    Set<UUID> deltaUomIds = new LinkedHashSet<>();
+    for (GrnLineKey key : allKeys) {
+      BigDecimal oldQuantity = oldQtyByKey.getOrDefault(key, BigDecimal.ZERO);
+      GrnLineRequest newReq = newReqByKey.get(key);
+      BigDecimal newQuantity = newReq != null ? newReq.qty() : BigDecimal.ZERO;
+      if (newQuantity.compareTo(oldQuantity) != 0) {
+        deltaItemIds.add(key.itemId());
+        if (key.uomId() != null) {
+          deltaUomIds.add(key.uomId());
+        }
+      }
+    }
+    if (deltaItemIds.isEmpty()) {
+      return;
+    }
+
+    PreloadedLineDeps deps =
+        preloadItemsUomsAndCosts(orgId, grn.getId(), deltaItemIds, deltaUomIds);
+    List<StockMovement> movementsToSave = new ArrayList<>(deltaItemIds.size());
+    Map<UUID, BigDecimal> incrementQtyByItemId = new LinkedHashMap<>();
+    List<Map.Entry<UUID, BigDecimal>> decrements = new ArrayList<>();
+
     for (GrnLineKey key : allKeys) {
       BigDecimal oldQuantity = oldQtyByKey.getOrDefault(key, BigDecimal.ZERO);
       GrnLineRequest newReq = newReqByKey.get(key);
@@ -355,55 +457,47 @@ public class GoodsReceiptNoteServiceImpl implements GoodsReceiptNoteService {
       if (delta.compareTo(BigDecimal.ZERO) == 0) {
         continue;
       }
-      Item item = itemService.requireActive(orgId, key.itemId());
-      Uom uom = key.uomId() != null ? uomService.require(orgId, key.uomId()) : null;
+      Item item = deps.itemsById().get(key.itemId());
+      Uom uom = key.uomId() != null ? deps.uomsById().get(key.uomId()) : null;
       if (delta.compareTo(BigDecimal.ZERO) > 0) {
         BigDecimal unitCost = resolveReceivedUnitCost(item);
-        assertGrnLineResolvedUnitCostAllowed(
-            orgId, grn.getId(), item.getId(), unitCost, item.getName(), null);
-        persistStockInForGrn(grn, item, uom, delta, unitCost, staffUser, now);
+        assertGrnLineResolvedUnitCostAllowed(item, unitCost, null, deps.priorCostsByItemId());
+        movementsToSave.add(
+            buildGrnStockMovement(
+                grn, item, uom, MovementType.IN, delta, unitCost, staffUser, now));
+        incrementQtyByItemId.merge(item.getId(), delta, BigDecimal::add);
       } else {
         BigDecimal outQuantity = delta.negate();
         BigDecimal unitCostOut = weightedReceivedUnitCost(existingLines, key);
-        StockMovement outMov = new StockMovement();
-        outMov.setOrg(grn.getOrg());
-        outMov.setBranch(grn.getBranch());
-        outMov.setItem(item);
-        outMov.setMovementType(MovementType.OUT);
-        outMov.setQty(outQuantity);
-        outMov.setUom(uom);
-        outMov.setUnitCost(unitCostOut);
-        outMov.setSourceType(SourceType.GRN);
-        outMov.setSourceId(grn.getId());
-        outMov.setCreatedBy(staffUser);
-        outMov.setCreatedAt(now);
-        stockMovementRepository.save(outMov);
-        inventoryItemService.decrementOnHand(orgId, branchId, item.getId(), outQuantity);
+        movementsToSave.add(
+            buildGrnStockMovement(
+                grn, item, uom, MovementType.OUT, outQuantity, unitCostOut, staffUser, now));
+        decrements.add(Map.entry(item.getId(), outQuantity));
       }
+    }
+
+    stockMovementRepository.saveAll(movementsToSave);
+    inventoryItemService.incrementOnHandBatch(orgId, branchId, incrementQtyByItemId);
+    for (Map.Entry<UUID, BigDecimal> dec : decrements) {
+      inventoryItemService.decrementOnHand(orgId, branchId, dec.getKey(), dec.getValue());
     }
   }
 
   private void persistReplacementGrnLinesOnly(
       GoodsReceiptNote grn, UUID orgId, List<GrnLineRequest> normalizedNew, Instant now) {
-    for (GrnLineRequest req : normalizedNew) {
-      Item item = itemService.requireActive(orgId, req.itemId());
-      Uom uom = req.uomId() != null ? uomService.require(orgId, req.uomId()) : null;
-      if (req.qty() == null || req.qty().compareTo(BigDecimal.ZERO) <= 0) {
-        throw new IllegalArgumentException("Line qty must be positive");
-      }
-      BigDecimal unitCost = resolveReceivedUnitCost(item);
-      assertGrnLineResolvedUnitCostAllowed(
-          orgId, grn.getId(), item.getId(), unitCost, item.getName(), null);
-      GrnLine line = new GrnLine();
-      line.setOrg(grn.getOrg());
-      line.setGrn(grn);
-      line.setItem(item);
-      line.setQty(req.qty());
-      line.setUom(uom);
-      line.setReceivedUnitCost(unitCost);
-      line.setCreatedAt(now);
-      grnLineRepository.save(line);
+    if (normalizedNew.isEmpty()) {
+      return;
     }
+    PreloadedLineDeps deps = preloadForLineRequests(orgId, grn.getId(), normalizedNew);
+    List<GrnLine> linesToSave = new ArrayList<>(normalizedNew.size());
+    for (GrnLineRequest req : normalizedNew) {
+      Item item = deps.itemsById().get(req.itemId());
+      Uom uom = req.uomId() != null ? deps.uomsById().get(req.uomId()) : null;
+      BigDecimal unitCost = resolveReceivedUnitCost(item);
+      assertGrnLineResolvedUnitCostAllowed(item, unitCost, null, deps.priorCostsByItemId());
+      linesToSave.add(buildGrnLine(grn, item, uom, req.qty(), unitCost, now));
+    }
+    grnLineRepository.saveAll(linesToSave);
   }
 
   private GoodsReceiptNote mergeIntoExistingGrn(
@@ -416,46 +510,47 @@ public class GoodsReceiptNoteServiceImpl implements GoodsReceiptNoteService {
     grn.setReceivedAt(effectiveReceivedAt);
     grnRepository.save(grn);
 
+    PreloadedLineDeps deps = preloadForLineRequests(orgId, grn.getId(), incoming);
     List<GrnLine> workingLines =
         new ArrayList<>(grnLineRepository.findByGrnIdOrderByCreatedAt(grn.getId()));
+    List<GrnLine> linesToSave = new ArrayList<>(incoming.size());
+    List<StockMovement> movementsToSave = new ArrayList<>(incoming.size());
+    Map<UUID, BigDecimal> incrementQtyByItemId = new LinkedHashMap<>();
 
     for (GrnLineRequest req : incoming) {
-      Item item = itemService.requireActive(orgId, req.itemId());
-      Uom uom = req.uomId() != null ? uomService.require(orgId, req.uomId()) : null;
-      if (req.qty() == null || req.qty().compareTo(BigDecimal.ZERO) <= 0) {
-        throw new IllegalArgumentException("Line qty must be positive");
-      }
+      Item item = deps.itemsById().get(req.itemId());
+      Uom uom = req.uomId() != null ? deps.uomsById().get(req.uomId()) : null;
       BigDecimal unitCost = resolveReceivedUnitCost(item);
       GrnLine existing = findGrnLineWithItemAndUom(workingLines, item.getId(), uom);
       if (existing != null) {
         assertGrnLineResolvedUnitCostAllowed(
-            orgId,
-            grn.getId(),
-            item.getId(),
-            unitCost,
-            item.getName(),
-            existing.getReceivedUnitCost());
+            item, unitCost, existing.getReceivedUnitCost(), deps.priorCostsByItemId());
         existing.setQty(existing.getQty().add(req.qty()));
         existing.setReceivedUnitCost(unitCost);
         existing.setUom(uom);
         existing.setCreatedAt(effectiveReceivedAt);
-        grnLineRepository.save(existing);
+        linesToSave.add(existing);
       } else {
-        assertGrnLineResolvedUnitCostAllowed(
-            orgId, grn.getId(), item.getId(), unitCost, item.getName(), null);
-        GrnLine line = new GrnLine();
-        line.setOrg(grn.getOrg());
-        line.setGrn(grn);
-        line.setItem(item);
-        line.setQty(req.qty());
-        line.setUom(uom);
-        line.setReceivedUnitCost(unitCost);
-        line.setCreatedAt(effectiveReceivedAt);
-        grnLineRepository.save(line);
+        assertGrnLineResolvedUnitCostAllowed(item, unitCost, null, deps.priorCostsByItemId());
+        GrnLine line = buildGrnLine(grn, item, uom, req.qty(), unitCost, effectiveReceivedAt);
+        linesToSave.add(line);
         workingLines.add(line);
       }
-      persistStockInForGrn(grn, item, uom, req.qty(), unitCost, staffUser, effectiveReceivedAt);
+      movementsToSave.add(
+          buildGrnStockMovement(
+              grn,
+              item,
+              uom,
+              MovementType.IN,
+              req.qty(),
+              unitCost,
+              staffUser,
+              effectiveReceivedAt));
+      incrementQtyByItemId.merge(item.getId(), req.qty(), BigDecimal::add);
     }
+    grnLineRepository.saveAll(linesToSave);
+    stockMovementRepository.saveAll(movementsToSave);
+    inventoryItemService.incrementOnHandBatch(orgId, grn.getBranch().getId(), incrementQtyByItemId);
     return require(orgId, grn.getId());
   }
 
@@ -480,27 +575,33 @@ public class GoodsReceiptNoteServiceImpl implements GoodsReceiptNoteService {
     }
     grn = grnRepository.save(grn);
 
-    if (normalized != null) {
+    if (normalized != null && !normalized.isEmpty()) {
+      PreloadedLineDeps deps = preloadForLineRequests(orgId, grn.getId(), normalized);
+      List<GrnLine> linesToSave = new ArrayList<>(normalized.size());
+      List<StockMovement> movementsToSave = new ArrayList<>(normalized.size());
+      Map<UUID, BigDecimal> incrementQtyByItemId = new LinkedHashMap<>();
+
       for (GrnLineRequest req : normalized) {
-        Item item = itemService.requireActive(orgId, req.itemId());
-        Uom uom = req.uomId() != null ? uomService.require(orgId, req.uomId()) : null;
-        if (req.qty() == null || req.qty().compareTo(BigDecimal.ZERO) <= 0) {
-          throw new IllegalArgumentException("Line qty must be positive");
-        }
+        Item item = deps.itemsById().get(req.itemId());
+        Uom uom = req.uomId() != null ? deps.uomsById().get(req.uomId()) : null;
         BigDecimal unitCost = resolveReceivedUnitCost(item);
-        assertGrnLineResolvedUnitCostAllowed(
-            orgId, grn.getId(), item.getId(), unitCost, item.getName(), null);
-        GrnLine line = new GrnLine();
-        line.setOrg(grn.getOrg());
-        line.setGrn(grn);
-        line.setItem(item);
-        line.setQty(req.qty());
-        line.setUom(uom);
-        line.setReceivedUnitCost(unitCost);
-        line.setCreatedAt(effectiveReceivedAt);
-        grnLineRepository.save(line);
-        persistStockInForGrn(grn, item, uom, req.qty(), unitCost, staffUser, effectiveReceivedAt);
+        assertGrnLineResolvedUnitCostAllowed(item, unitCost, null, deps.priorCostsByItemId());
+        linesToSave.add(buildGrnLine(grn, item, uom, req.qty(), unitCost, effectiveReceivedAt));
+        movementsToSave.add(
+            buildGrnStockMovement(
+                grn,
+                item,
+                uom,
+                MovementType.IN,
+                req.qty(),
+                unitCost,
+                staffUser,
+                effectiveReceivedAt));
+        incrementQtyByItemId.merge(item.getId(), req.qty(), BigDecimal::add);
       }
+      grnLineRepository.saveAll(linesToSave);
+      stockMovementRepository.saveAll(movementsToSave);
+      inventoryItemService.incrementOnHandBatch(orgId, branch.getId(), incrementQtyByItemId);
     }
     return grn;
   }
@@ -571,7 +672,7 @@ public class GoodsReceiptNoteServiceImpl implements GoodsReceiptNoteService {
       String tz = grn.getBranch().getTimezone();
       ZoneId zone = tz != null && !tz.isBlank() ? ZoneId.of(tz) : GOODS_RECEIPT_MERGE_DAY_ZONE;
       LocalDate businessDate = grn.getReceivedAt().atZone(zone).toLocalDate();
-      stdStockCountService.syncSnapshotsForDate(orgId, grn.getBranch().getId(), businessDate);
+      triggerSnapshotSync(orgId, grn.getBranch().getId(), businessDate);
     }
 
     return grn;
@@ -592,7 +693,7 @@ public class GoodsReceiptNoteServiceImpl implements GoodsReceiptNoteService {
       grnLineRepository.deleteAll(lines);
     }
     grnRepository.delete(grn);
-    stdStockCountService.syncSnapshotsForDate(orgId, branchId, businessDate);
+    triggerSnapshotSync(orgId, branchId, businessDate);
   }
 
   private void reverseStockMovementsForGrnAndPurgePricing(UUID orgId, UUID grnId, UUID branchId) {

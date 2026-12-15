@@ -51,5 +51,6 @@ public abstract class AbstractIntegrationTest {
     registry.add("spring.datasource.driver-class-name", () -> "org.postgresql.Driver");
     registry.add(
         "xpos.upload.dir", () -> System.getProperty("java.io.tmpdir") + "/xpos-test-uploads");
+    registry.add("xpos.std-stock-count.async-grn-sync", () -> "false");
   }
 }

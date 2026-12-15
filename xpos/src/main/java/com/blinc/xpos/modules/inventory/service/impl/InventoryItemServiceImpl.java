@@ -12,6 +12,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -79,6 +80,49 @@ public class InventoryItemServiceImpl implements InventoryItemService {
     inv.setOnHandQty(inv.getOnHandQty().add(qtyScaled).setScale(SCALE, RoundingMode.HALF_UP));
     inv.setUpdatedAt(Instant.now(clock));
     inventoryItemRepository.save(inv);
+  }
+
+  @Override
+  @Transactional
+  public void incrementOnHandBatch(UUID orgId, UUID branchId, Map<UUID, BigDecimal> qtyByItemId) {
+    if (qtyByItemId == null || qtyByItemId.isEmpty()) {
+      return;
+    }
+    for (BigDecimal qty : qtyByItemId.values()) {
+      if (qty == null || qty.compareTo(BigDecimal.ZERO) <= 0) {
+        throw new IllegalArgumentException("Quantity must be positive");
+      }
+    }
+
+    Branch branch = branchService.require(orgId, branchId);
+    Map<UUID, Item> itemsById = itemService.requireActiveBatch(orgId, qtyByItemId.keySet());
+    List<InventoryItem> existing =
+        inventoryItemRepository.findAllByOrgIdAndBranchIdAndItemIdIn(
+            orgId, branchId, qtyByItemId.keySet());
+    Map<UUID, InventoryItem> existingByItemId = new HashMap<>(existing.size());
+    for (InventoryItem inv : existing) {
+      existingByItemId.put(inv.getItem().getId(), inv);
+    }
+
+    Instant now = Instant.now(clock);
+    List<InventoryItem> toSave = new ArrayList<>(qtyByItemId.size());
+    for (Map.Entry<UUID, BigDecimal> entry : qtyByItemId.entrySet()) {
+      UUID itemId = entry.getKey();
+      BigDecimal qtyScaled = entry.getValue().setScale(SCALE, RoundingMode.HALF_UP);
+      InventoryItem inv = existingByItemId.get(itemId);
+      if (inv == null) {
+        inv = new InventoryItem();
+        inv.setOrg(branch.getOrg());
+        inv.setBranch(branch);
+        inv.setItem(itemsById.get(itemId));
+        inv.setOnHandQty(BigDecimal.ZERO);
+        inv.setReservedQty(BigDecimal.ZERO);
+      }
+      inv.setOnHandQty(inv.getOnHandQty().add(qtyScaled).setScale(SCALE, RoundingMode.HALF_UP));
+      inv.setUpdatedAt(now);
+      toSave.add(inv);
+    }
+    inventoryItemRepository.saveAll(toSave);
   }
 
   @Override

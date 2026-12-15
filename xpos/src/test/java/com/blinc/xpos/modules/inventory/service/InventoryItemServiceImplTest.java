@@ -26,6 +26,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -153,5 +154,40 @@ class InventoryItemServiceImplTest {
 
     assertEquals(new BigDecimal("8.000"), inv.getOnHandQty());
     verify(inventoryItemRepository).save(inv);
+  }
+
+  @Test
+  @SuppressWarnings("unchecked")
+  void shouldIncrementOnHandBatchInSingleSaveAll() {
+    Org org = new Org();
+    org.setId(orgId);
+    Branch branch = new Branch();
+    branch.setId(branchId);
+    branch.setOrg(org);
+    Item item1 = new Item();
+    item1.setId(itemId1);
+    Item item2 = new Item();
+    item2.setId(itemId2);
+
+    InventoryItem inv1 = new InventoryItem();
+    inv1.setOrg(org);
+    inv1.setBranch(branch);
+    inv1.setItem(item1);
+    inv1.setOnHandQty(new BigDecimal("5.000"));
+
+    when(branchService.require(orgId, branchId)).thenReturn(branch);
+    when(itemService.requireActiveBatch(orgId, Set.of(itemId1, itemId2)))
+        .thenReturn(Map.of(itemId1, item1, itemId2, item2));
+    when(inventoryItemRepository.findAllByOrgIdAndBranchIdAndItemIdIn(
+            orgId, branchId, Set.of(itemId1, itemId2)))
+        .thenReturn(List.of(inv1));
+
+    service.incrementOnHandBatch(
+        orgId, branchId, Map.of(itemId1, new BigDecimal("3"), itemId2, new BigDecimal("12")));
+
+    assertEquals(new BigDecimal("8.000"), inv1.getOnHandQty());
+    ArgumentCaptor<List<InventoryItem>> savedCaptor = ArgumentCaptor.forClass(List.class);
+    verify(inventoryItemRepository).saveAll(savedCaptor.capture());
+    assertEquals(2, savedCaptor.getValue().size());
   }
 }

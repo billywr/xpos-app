@@ -886,4 +886,82 @@ class GoodsReceiptNoteAdminControllerIT extends AbstractIntegrationTest {
         .andExpect(jsonPath("$.id").exists())
         .andExpect(jsonPath("$.receivedAt").value(fiveDaysAgo.toString()));
   }
+
+  @Test
+  void createAndList20LineGrnBatchPersistsLinesAndUpdatesInventory() throws Exception {
+    UUID orgId = createOrg("GRN 20-Line Batch Org");
+    UUID businessId = createBusiness(orgId);
+    UUID branchId = createBranch(orgId, businessId);
+    UUID staffUserId = createStaffUser(orgId);
+    assignStaffToBranch(orgId, staffUserId, branchId);
+    UUID supplierId = createSupplier(orgId, "Batch Supplier");
+    UUID taxProfileId = createTaxProfile(orgId);
+
+    StringBuilder linesJson = new StringBuilder("[");
+    java.util.List<UUID> itemIds = new java.util.ArrayList<>();
+    for (int i = 0; i < 20; i++) {
+      String itemBody =
+          "{\"name\":\"Batch Item "
+              + i
+              + "\",\"itemType\":\"STOCK\",\"taxProfileId\":\""
+              + taxProfileId
+              + "\",\"trackInventory\":true,\"active\":true"
+              + ",\"buyingPrice\":80.00,\"defaultSellingPrice\":99.50"
+              + ",\"visibleInPos\":true}";
+      MvcResult itemRes =
+          mockMvc
+              .perform(
+                  post("/api/v1/admin/orgs/" + orgId + "/items")
+                      .with(adminJwt())
+                      .contentType(APPLICATION_JSON)
+                      .content(itemBody))
+              .andExpect(status().isCreated())
+              .andReturn();
+      UUID itemId =
+          UUID.fromString(
+              objectMapper.readTree(itemRes.getResponse().getContentAsString()).get("id").asText());
+      itemIds.add(itemId);
+      if (i > 0) {
+        linesJson.append(",");
+      }
+      linesJson
+          .append("{\"itemId\":\"")
+          .append(itemId)
+          .append("\",\"qty\":4,\"receivedUnitCost\":80.00}");
+    }
+    linesJson.append("]");
+
+    String createBody =
+        "{\"branchId\":\""
+            + branchId
+            + "\",\"supplierId\":\""
+            + supplierId
+            + "\",\"lines\":"
+            + linesJson
+            + "}";
+
+    mockMvc
+        .perform(
+            post("/api/v1/admin/orgs/" + orgId + "/goods-receipt-notes")
+                .with(adminJwt())
+                .contentType(APPLICATION_JSON)
+                .content(createBody))
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.lines.length()").value(20));
+
+    mockMvc
+        .perform(
+            get("/api/v1/admin/orgs/" + orgId + "/goods-receipt-notes?branchId=" + branchId)
+                .with(adminJwt()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.content.length()").value(1))
+        .andExpect(jsonPath("$.content[0].lines.length()").value(20));
+
+    Integer updatedRows =
+        jdbcTemplate.queryForObject(
+            "SELECT count(*) FROM inventory_item WHERE branch_id = ? AND on_hand_qty = 4.000",
+            Integer.class,
+            branchId);
+    org.junit.jupiter.api.Assertions.assertEquals(20, updatedRows);
+  }
 }
