@@ -7,6 +7,8 @@ import com.blinc.xpos.modules.cash.service.ReceiptSequenceService;
 import com.blinc.xpos.modules.debt.domain.CustomerDebt;
 import com.blinc.xpos.modules.debt.repository.CustomerDebtRepository;
 import com.blinc.xpos.modules.organization.domain.Branch;
+import com.blinc.xpos.modules.organization.domain.Org;
+import com.blinc.xpos.modules.organization.domain.Terminal;
 import com.blinc.xpos.modules.sales.domain.Receipt;
 import com.blinc.xpos.modules.sales.domain.Sale;
 import com.blinc.xpos.modules.sales.domain.SaleLine;
@@ -86,15 +88,55 @@ public class ReceiptServiceImpl implements ReceiptService {
             : Instant.now(clock).atZone(ZoneId.of(branch.getTimezone())).toLocalDate();
     long nextNumber =
         receiptSequenceService.getNextNumber(orgId, branchId, terminalId, businessDate);
-    Receipt receipt = new Receipt();
-    receipt.setOrg(sale.getOrg());
-    receipt.setBranch(branch);
-    receipt.setTerminal(sale.getTerminal());
-    receipt.setBusinessDate(businessDate);
-    receipt.setReceiptNumber(nextNumber);
-    receipt.setReprintCount(0);
-    receipt.setCreatedAt(Instant.now(clock));
+    Receipt receipt =
+        buildReceipt(
+            sale.getOrg(),
+            branch,
+            sale.getTerminal(),
+            businessDate,
+            nextNumber,
+            Instant.now(clock));
     return receiptRepository.save(receipt);
+  }
+
+  @Override
+  @Transactional
+  public List<Receipt> createForSales(
+      Branch branch, Terminal terminal, LocalDate businessDate, int count) {
+    Objects.requireNonNull(branch, "branch");
+    Objects.requireNonNull(terminal, "terminal");
+    Objects.requireNonNull(businessDate, "businessDate");
+    if (count <= 0) {
+      return List.of();
+    }
+    Org org = branch.getOrg();
+    long firstNumber =
+        receiptSequenceService.allocateNumbers(
+            org.getId(), branch.getId(), terminal.getId(), businessDate, count);
+    Instant now = Instant.now(clock);
+    List<Receipt> receipts = new ArrayList<>(count);
+    for (int i = 0; i < count; i++) {
+      receipts.add(buildReceipt(org, branch, terminal, businessDate, firstNumber + i, now));
+    }
+    return receiptRepository.saveAll(receipts);
+  }
+
+  private static Receipt buildReceipt(
+      Org org,
+      Branch branch,
+      Terminal terminal,
+      LocalDate businessDate,
+      long receiptNumber,
+      Instant createdAt) {
+    Receipt receipt = new Receipt();
+    receipt.setOrg(org);
+    receipt.setBranch(branch);
+    receipt.setTerminal(terminal);
+    receipt.setBusinessDate(businessDate);
+    receipt.setReceiptNumber(receiptNumber);
+    receipt.setReprintCount(0);
+    receipt.setCreatedAt(createdAt);
+    return receipt;
   }
 
   @Override

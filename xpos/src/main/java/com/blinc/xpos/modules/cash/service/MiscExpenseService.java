@@ -1,6 +1,7 @@
 package com.blinc.xpos.modules.cash.service;
 
 import com.blinc.xpos.modules.cash.domain.MiscExpense;
+import com.blinc.xpos.modules.cash.dto.MiscExpenseCreateItem;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
@@ -22,6 +23,9 @@ public interface MiscExpenseService {
       UUID shiftId,
       UUID createdByStaffUserId,
       Instant recordedAt);
+
+  List<MiscExpense> createBatch(
+      UUID orgId, UUID branchId, UUID createdByStaffUserId, List<MiscExpenseCreateItem> items);
 
   MiscExpense require(UUID orgId, UUID expenseId);
 

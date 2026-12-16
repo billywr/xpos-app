@@ -2,6 +2,7 @@ package com.blinc.xpos.modules.ledger.service;
 
 import com.blinc.xpos.modules.cash.domain.CashMovement;
 import com.blinc.xpos.modules.sales.domain.Sale;
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -17,6 +18,12 @@ public interface LedgerPostingService {
    * configured.
    */
   void postSaleComplete(UUID orgId, Sale sale);
+
+  /**
+   * Batch variant of {@link #postSaleComplete(UUID, Sale)}: looks up the active posting rule and
+   * accounts once and persists all ledger entries via {@code saveAll}.
+   */
+  void postSaleCompleteBatch(UUID orgId, List<Sale> sales);
 
   /**
    * Posts ledger entries for a cash movement. Looks up the active posting rule for the movement

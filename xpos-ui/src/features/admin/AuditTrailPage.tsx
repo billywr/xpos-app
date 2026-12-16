@@ -584,7 +584,7 @@ export function AuditTrailPage() {
                       </td>
                       <td className={tableBodyCell}>
                         <div className="flex items-center gap-1.5">
-                          <span className="font-medium text-slate-900 dark:text-white">
+                          <span className="font-normal text-slate-600 dark:text-slate-300">
                             {row.actorDisplayName ?? "System"}
                           </span>
                           {row.actorType !== "USER" && (
@@ -595,12 +595,12 @@ export function AuditTrailPage() {
                       <td className={tableBodyCell}>
                         <Badge variant="neutral">{row.action.replace(/_/g, " ")}</Badge>
                       </td>
-                      <td className={cn(tableBodyCell, "text-xs font-medium text-slate-600 dark:text-slate-300")}>
+                      <td className={cn(tableBodyCell, "text-xs font-normal text-slate-600 dark:text-slate-400")}>
                         {row.module}
                       </td>
                       <td className={tableBodyCell}>
                         <div className="text-xs">
-                          <div className="font-medium text-slate-800 dark:text-slate-200">
+                          <div className="font-normal text-slate-600 dark:text-slate-300">
                             {row.resourceDisplayName ?? row.entityType}
                           </div>
                           <div className="text-slate-500 dark:text-slate-400">{row.entityType}</div>
@@ -762,13 +762,13 @@ export function AuditTrailPage() {
                   <table className="min-w-full divide-y divide-slate-200 text-xs dark:divide-slate-700">
                     <thead className="bg-slate-50 dark:bg-slate-700">
                       <tr>
-                        <th className="px-3 py-2 text-left font-medium text-slate-600 dark:text-slate-200">
+                        <th className="px-3 py-[3px] text-left font-medium text-slate-600 dark:text-slate-300">
                           Field
                         </th>
-                        <th className="px-3 py-2 text-left font-medium text-slate-600 dark:text-slate-200">
+                        <th className="px-3 py-[3px] text-left font-medium text-slate-600 dark:text-slate-300">
                           Previous value
                         </th>
-                        <th className="px-3 py-2 text-left font-medium text-slate-600 dark:text-slate-200">
+                        <th className="px-3 py-[3px] text-left font-medium text-slate-600 dark:text-slate-300">
                           New value
                         </th>
                       </tr>
@@ -776,15 +776,15 @@ export function AuditTrailPage() {
                     <tbody className="divide-y divide-slate-200 dark:divide-slate-700">
                       {detail.changes.map((c) => (
                         <tr key={c.field} className="bg-white dark:bg-slate-800">
-                          <td className="px-3 py-2 font-medium text-slate-800 dark:text-slate-200">
+                          <td className="px-3 py-[3px] font-normal text-slate-600 dark:text-slate-400">
                             {c.label || c.field}
                           </td>
-                          <td className="px-3 py-2">
+                          <td className="px-3 py-[3px]">
                             <span className="inline-block rounded bg-red-50 px-1.5 py-0.5 font-mono text-red-700 dark:bg-red-950/40 dark:text-red-300">
                               {formatJsonValue(c.previousValue)}
                             </span>
                           </td>
-                          <td className="px-3 py-2">
+                          <td className="px-3 py-[3px]">
                             <span className="inline-block rounded bg-emerald-50 px-1.5 py-0.5 font-mono text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">
                               {formatJsonValue(c.newValue)}
                             </span>

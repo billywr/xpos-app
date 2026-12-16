@@ -613,7 +613,7 @@ export function TableCustomizationSettingsSection() {
                       {showRowNumbers && (
                         <th
                           scope="col"
-                          className={`${densityStyles.th} w-10 text-center font-bold`}
+                          className={`${densityStyles.th} w-10 text-center font-medium`}
                         >
                           #
                         </th>

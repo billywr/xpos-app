@@ -14,7 +14,7 @@ export function TopProductsList({ topItems, isLoading }: TopProductsListProps) {
   return (
     <div className={DASHBOARD_CARD_STATIC_3D}>
       <div className="flex items-center gap-2 border-b border-slate-100 pb-3 dark:border-slate-700/60">
-        <div className="rounded-lg bg-sky-100 p-2 text-sky-600 dark:bg-sky-950/60 dark:text-sky-400">
+        <div className="rounded-lg bg-primary-50 p-2 text-primary-600 dark:bg-primary-950/40 dark:text-primary-400">
           <Trophy className="h-5 w-5" />
         </div>
         <div>
@@ -30,7 +30,7 @@ export function TopProductsList({ topItems, isLoading }: TopProductsListProps) {
       <div className="mt-4">
         {isLoading ? (
           <div className="flex h-[200px] w-full items-center justify-center">
-            <div className="h-8 w-8 animate-spin rounded-full border-4 border-slate-200 border-t-sky-500 dark:border-slate-700" />
+            <div className="h-8 w-8 animate-spin rounded-full border-4 border-slate-200 border-t-primary-500 dark:border-slate-700" />
           </div>
         ) : topItems.length === 0 ? (
           <div className="flex h-[200px] flex-col items-center justify-center text-slate-400 dark:text-slate-500">
@@ -60,10 +60,10 @@ export function TopProductsList({ topItems, isLoading }: TopProductsListProps) {
                     </div>
                   </div>
 
-                  {/* Relative contribution bar - solid sky color, no gradient */}
+                  {/* Relative contribution bar - solid active theme accent, no gradient */}
                   <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-700">
                     <div
-                      className="h-full bg-sky-500 transition-all duration-300 dark:bg-sky-400"
+                      className="h-full bg-primary-500 transition-all duration-300 dark:bg-primary-400"
                       style={{ width: `${pct}%` }}
                     />
                   </div>

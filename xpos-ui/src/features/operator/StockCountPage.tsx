@@ -326,7 +326,7 @@ export function StockCountPage() {
                               type="button"
                               onClick={() => handleDownloadPdf(s)}
                               disabled={pdfLoadingSessionId === s.id}
-                              className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-600 disabled:opacity-50"
+                              className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium text-primary-600 hover:bg-primary-50 dark:text-primary-400 dark:hover:bg-primary-900/30 disabled:opacity-50"
                               aria-label="Download"
                             >
                               {pdfLoadingSessionId === s.id ? (
@@ -340,7 +340,7 @@ export function StockCountPage() {
                               type="button"
                               onClick={() => setSessionToDelete(s)}
                               disabled={deleteMutation.isPending}
-                              className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-600 disabled:opacity-50"
+                              className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium text-primary-600 hover:bg-red-50 hover:text-red-600 dark:text-primary-400 dark:hover:bg-red-900/30 dark:hover:text-red-400 disabled:opacity-50"
                               aria-label="Delete session"
                             >
                               <Trash2 className="h-4 w-4" />

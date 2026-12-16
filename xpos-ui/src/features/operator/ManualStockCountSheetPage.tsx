@@ -743,10 +743,10 @@ export function ManualStockCountSheetPage() {
                             <td
                               className={`${tableBodyCellNum} ${
                                 p.variance != null && p.variance > 0
-                                  ? "font-semibold text-emerald-600 dark:text-emerald-400"
+                                  ? "font-normal text-emerald-600 dark:text-emerald-400"
                                   : p.variance != null && p.variance < 0
-                                    ? "font-semibold text-red-600 dark:text-red-400"
-                                    : "text-slate-600 dark:text-slate-400"
+                                    ? "font-normal text-red-600 dark:text-red-400"
+                                    : "font-normal text-slate-600 dark:text-slate-400"
                               }`}
                             >
                               {p.variance == null ? "—" : formatQtyVariance(p.variance)}
@@ -766,10 +766,10 @@ export function ManualStockCountSheetPage() {
                               />
                             </div>
                           </td>
-                          <td className={`${tableBodyCellNum} font-semibold text-slate-700 dark:text-slate-300`}>
+                          <td className={tableBodyCellNum}>
                             {formatAmount(p.amount)}
                           </td>
-                          <td className="px-4 py-2 align-top sm:px-6 sm:py-2.5">
+                          <td className="px-4 py-[3px] align-top sm:px-6">
                             <textarea
                               value={r.comments}
                               onChange={(e) => {
@@ -784,11 +784,11 @@ export function ManualStockCountSheetPage() {
                               className="w-full min-w-[5rem] max-w-[18rem] resize-y rounded border border-slate-300 bg-white px-1.5 py-0.5 text-xs text-slate-900 placeholder:text-slate-400 focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500 sm:min-w-[8rem] sm:px-2 sm:py-1 sm:text-sm dark:border-slate-600 dark:bg-slate-800 dark:text-white dark:placeholder-slate-500"
                             />
                           </td>
-                          <td className="px-1 py-2 align-top text-center sm:px-2 sm:py-2.5">
+                          <td className="px-1 py-[3px] align-top text-center sm:px-2">
                             <button
                               type="button"
                               onClick={() => setDeleteTarget(r)}
-                              className="rounded p-1.5 text-slate-500 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/40"
+                              className="rounded p-1.5 text-primary-600 hover:bg-red-50 hover:text-red-600 dark:text-primary-400 dark:hover:bg-red-900/30 dark:hover:text-red-400"
                               aria-label="Remove line"
                             >
                               <Trash2 className="h-4 w-4" />

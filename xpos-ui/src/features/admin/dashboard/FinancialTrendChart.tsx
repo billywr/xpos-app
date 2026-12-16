@@ -45,8 +45,8 @@ function CustomTooltip({ active, payload, label }: CustomTooltipProps) {
       </p>
       <div className="mt-2 space-y-1 text-xs">
         <div className="flex items-center justify-between gap-4">
-          <span className="flex items-center gap-1.5 text-sky-600 dark:text-sky-400">
-            <span className="h-2 w-2 rounded-full bg-sky-600 dark:bg-sky-400" />
+          <span className="flex items-center gap-1.5 text-primary-600 dark:text-primary-400">
+            <span className="h-2 w-2 rounded-full bg-primary-500" />
             Revenue:
           </span>
           <span className="font-semibold text-slate-800 dark:text-white">
@@ -107,7 +107,7 @@ export function FinancialTrendChart({ trend, isLoading }: FinancialTrendChartPro
     <div className={DASHBOARD_CARD_STATIC_3D}>
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3 dark:border-slate-700/60">
         <div className="flex items-center gap-2">
-          <div className="rounded-lg bg-sky-100 p-2 text-sky-600 dark:bg-sky-950/60 dark:text-sky-400">
+          <div className="rounded-lg bg-primary-50 p-2 text-primary-600 dark:bg-primary-950/40 dark:text-primary-400">
             <TrendingUp className="h-5 w-5" />
           </div>
           <div>
@@ -123,7 +123,7 @@ export function FinancialTrendChart({ trend, isLoading }: FinancialTrendChartPro
         {/* Legend */}
         <div className="flex items-center gap-4 text-xs font-medium">
           <div className="flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-full bg-sky-600 dark:bg-sky-400" />
+            <span className="h-2.5 w-2.5 rounded-full bg-primary-500" />
             <span className="text-slate-600 dark:text-slate-300">Revenue</span>
           </div>
           <div className="flex items-center gap-1.5">
@@ -180,10 +180,10 @@ export function FinancialTrendChart({ trend, isLoading }: FinancialTrendChartPro
               <Line
                 type="monotone"
                 dataKey="Revenue"
-                stroke="#0284c7"
+                stroke="var(--accent-500, #0284c7)"
                 strokeWidth={2.5}
                 dot={false}
-                activeDot={{ r: 5, fill: "#0284c7", strokeWidth: 0 }}
+                activeDot={{ r: 5, fill: "var(--accent-500, #0284c7)", strokeWidth: 0 }}
               />
               <Line
                 type="monotone"

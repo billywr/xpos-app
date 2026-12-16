@@ -60,10 +60,8 @@ export function SortableTableHead({
       ? "justify-center text-center"
       : "justify-start text-left";
 
-  const iconClass = `h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4 ${
-    isActive
-      ? "text-primary-600 dark:text-primary-400"
-      : "text-slate-400 opacity-70 group-hover:opacity-100 dark:text-slate-500"
+  const iconClass = `h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4 text-primary-600 dark:text-primary-400 ${
+    isActive ? "opacity-100" : "opacity-65 group-hover:opacity-100"
   }`;
 
   return (

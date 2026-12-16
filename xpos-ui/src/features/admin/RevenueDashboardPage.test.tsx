@@ -438,4 +438,29 @@ describe("RevenueDashboardPage", () => {
       expect(nextBtn).toBeDisabled();
     });
   });
+
+  it("uses active theme primary styling on positive KPI badges and accents", async () => {
+    wrap(<RevenueDashboardPage />);
+
+    await waitFor(() => {
+      expect(screen.getByText("Profit")).toBeInTheDocument();
+      expect(screen.getByText("Net profit")).toBeInTheDocument();
+    });
+
+    const profitCard = screen.getByText("Profit").closest("div.rounded-xl");
+    expect(profitCard).not.toBeNull();
+    const profitMarginPill = profitCard!.querySelector("span.rounded-full");
+    expect(profitMarginPill).not.toBeNull();
+    expect(profitMarginPill!.className).toContain("bg-primary-50");
+    expect(profitMarginPill!.className).toContain("dark:bg-primary-950/40");
+    expect(profitMarginPill!.className).not.toContain("bg-teal");
+
+    const netProfitCard = screen.getByText("Net profit").closest("div.rounded-xl");
+    expect(netProfitCard).not.toBeNull();
+    const netMarginPill = netProfitCard!.querySelector("span.rounded-full");
+    expect(netMarginPill).not.toBeNull();
+    expect(netMarginPill!.className).toContain("bg-primary-50");
+    expect(netMarginPill!.className).toContain("dark:bg-primary-950/40");
+    expect(netMarginPill!.className).not.toContain("bg-emerald");
+  });
 });

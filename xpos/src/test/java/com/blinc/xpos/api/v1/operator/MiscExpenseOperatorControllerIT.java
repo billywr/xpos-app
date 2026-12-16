@@ -200,6 +200,112 @@ class MiscExpenseOperatorControllerIT extends AbstractIntegrationTest {
         .andExpect(status().isNotFound());
   }
 
+  @Test
+  void createExpensesBatchThenList() throws Exception {
+    UUID orgId = createOrg();
+    UUID businessId = createBusiness(orgId);
+    UUID branchId = createBranch(orgId, businessId);
+    UUID staffUserId = createStaffUser(orgId);
+    assignStaffToBranch(orgId, staffUserId, branchId);
+
+    String batchBody =
+        """
+        {
+          "items": [
+            {"amount":150.50,"category":"Bills","description":"Water","incurredBy":"Brayo","receiptRef":"R-1"},
+            {"amount":349.50,"category":"Supplies","description":"Detergent","incurredBy":"Brayo"}
+          ]
+        }
+        """;
+
+    mockMvc
+        .perform(
+            post("/api/v1/operator/orgs/"
+                    + orgId
+                    + "/branches/"
+                    + branchId
+                    + "/misc-expenses/batch")
+                .with(operatorJwt())
+                .contentType(APPLICATION_JSON)
+                .content(batchBody))
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.length()").value(2))
+        .andExpect(jsonPath("$[0].category").value("Bills"))
+        .andExpect(jsonPath("$[1].category").value("Supplies"));
+
+    mockMvc
+        .perform(
+            get("/api/v1/operator/orgs/" + orgId + "/branches/" + branchId + "/misc-expenses")
+                .with(operatorJwt()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.content.length()").value(2))
+        .andExpect(jsonPath("$.content[0].category").value("Supplies"))
+        .andExpect(jsonPath("$.content[1].category").value("Bills"))
+        .andExpect(jsonPath("$.totalAmount").value(500.0));
+  }
+
+  @Test
+  void createExpensesBatchRollsBackWhenAnyItemInvalid() throws Exception {
+    UUID orgId = createOrg();
+    UUID businessId = createBusiness(orgId);
+    UUID branchId = createBranch(orgId, businessId);
+    UUID staffUserId = createStaffUser(orgId);
+    assignStaffToBranch(orgId, staffUserId, branchId);
+
+    String futureIso = java.time.Instant.now().plus(java.time.Duration.ofDays(5)).toString();
+    String batchBody =
+        """
+        {
+          "items": [
+            {"amount":100,"category":"Bills","description":"Valid row"},
+            {"amount":200,"category":"Bills","description":"Future row","createdAt":"%s"}
+          ]
+        }
+        """
+            .formatted(futureIso);
+
+    mockMvc
+        .perform(
+            post("/api/v1/operator/orgs/"
+                    + orgId
+                    + "/branches/"
+                    + branchId
+                    + "/misc-expenses/batch")
+                .with(operatorJwt())
+                .contentType(APPLICATION_JSON)
+                .content(batchBody))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("RECORDED_AT_IN_FUTURE"));
+
+    mockMvc
+        .perform(
+            get("/api/v1/operator/orgs/" + orgId + "/branches/" + branchId + "/misc-expenses")
+                .with(operatorJwt()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.content.length()").value(0));
+  }
+
+  @Test
+  void createExpensesBatchEmptyListReturns400() throws Exception {
+    UUID orgId = createOrg();
+    UUID businessId = createBusiness(orgId);
+    UUID branchId = createBranch(orgId, businessId);
+    UUID staffUserId = createStaffUser(orgId);
+    assignStaffToBranch(orgId, staffUserId, branchId);
+
+    mockMvc
+        .perform(
+            post("/api/v1/operator/orgs/"
+                    + orgId
+                    + "/branches/"
+                    + branchId
+                    + "/misc-expenses/batch")
+                .with(operatorJwt())
+                .contentType(APPLICATION_JSON)
+                .content("{\"items\":[]}"))
+        .andExpect(status().isBadRequest());
+  }
+
   private UUID createOrg() throws Exception {
     String body =
         objectMapper.writeValueAsString(

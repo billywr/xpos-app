@@ -347,7 +347,7 @@ export function ReceiptsPage() {
                             );
                           case "total":
                             return (
-                              <td key={col.key} className={`${tableBodyCellNum} font-semibold text-slate-700 dark:text-slate-300 ${td}`}>
+                              <td key={col.key} className={`${tableBodyCellNum} ${td}`}>
                                 {formatAmount(sale.total)}
                               </td>
                             );

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { Provider } from "react-redux";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -15,6 +15,7 @@ import {
 import { TABLE_REGISTRY } from "@/config/tableCustomizationRegistry";
 import { DebtsAndExpensesPage } from "./DebtsAndExpensesPage";
 import * as debtsApi from "@/api/debts";
+import * as miscExpensesApi from "@/api/miscExpenses";
 
 // Mock APIs called by DebtsAndExpensesPage
 vi.mock("@/api/debts", () => ({
@@ -59,6 +60,7 @@ vi.mock("@/api/miscExpenses", () => ({
   fetchGroupedExpenses: vi.fn().mockResolvedValue([]),
   fetchExpenseCategories: vi.fn().mockResolvedValue([]),
   createMiscExpense: vi.fn().mockResolvedValue({}),
+  createMiscExpensesBatch: vi.fn().mockResolvedValue([{}]),
   updateMiscExpense: vi.fn().mockResolvedValue({}),
   cancelMiscExpense: vi.fn().mockResolvedValue({}),
 }));
@@ -851,6 +853,282 @@ describe("DebtsAndExpensesPage debt repayment history", () => {
     expect(headers).not.toContain("Posted on");
     expect(headers).toContain("Amount paid");
     expect(headers).not.toContain("Repaid");
+  });
+
+  it("supports multi-capture expense entry with add/remove rows, live total, and single batch submit", async () => {
+    vi.mocked(miscExpensesApi.createMiscExpensesBatch).mockResolvedValue([
+      {
+        id: "exp-1",
+        amount: 250,
+        category: "Bills",
+        description: "Water bill",
+        incurredBy: "Cashier",
+        receiptRef: null,
+        terminalId: null,
+        shiftId: null,
+        createdByStaffUserId: "user-1",
+        createdAt: "2026-12-16T12:00:00Z",
+      },
+      {
+        id: "exp-2",
+        amount: 750,
+        category: "Supplies",
+        description: "Cleaning soap",
+        incurredBy: "Cashier",
+        receiptRef: null,
+        terminalId: null,
+        shiftId: null,
+        createdByStaffUserId: "user-1",
+        createdAt: "2026-12-16T12:00:00Z",
+      },
+    ]);
+
+    renderPage({}, "/debts?tab=expenses");
+
+    const recordBtn = await screen.findByRole("button", { name: /^record$/i });
+    fireEvent.click(recordBtn);
+
+    const saveBtn = screen.getByRole("button", { name: /^save$/i });
+    expect(saveBtn).toBeDisabled();
+    expect(screen.getByText("Total 0")).toBeInTheDocument();
+
+    // Fill first expense
+    const amount1 = document.getElementById("expAmount") as HTMLInputElement;
+    const desc1 = document.getElementById("expDescription") as HTMLInputElement;
+    fireEvent.change(amount1, { target: { value: "250" } });
+    fireEvent.change(desc1, { target: { value: "Water bill" } });
+    expect(saveBtn).toBeEnabled();
+    expect(screen.getByText("Total 250")).toBeInTheDocument();
+
+    // Add second expense row
+    fireEvent.click(screen.getByRole("button", { name: /add expense/i }));
+    expect(screen.getByText("Expense #1")).toBeInTheDocument();
+    expect(screen.getByText("Expense #2")).toBeInTheDocument();
+
+    // Save disabled until second row amount is provided
+    expect(saveBtn).toBeDisabled();
+
+    // Second row inherits category & incurredBy from first row
+    const cat2 = document.getElementById("expCategory-1") as HTMLInputElement;
+    const incurred2 = document.getElementById("expIncurredBy-1") as HTMLInputElement;
+    expect(cat2.value).toBe("Bills");
+    expect(incurred2.value).toBe("Cashier");
+
+    const amount2 = document.getElementById("expAmount-1") as HTMLInputElement;
+    const desc2 = document.getElementById("expDescription-1") as HTMLInputElement;
+    fireEvent.focus(cat2);
+    fireEvent.change(cat2, { target: { value: "Supplies" } });
+    fireEvent.keyDown(cat2, { key: "Enter" });
+    fireEvent.change(amount2, { target: { value: "750" } });
+    fireEvent.change(desc2, { target: { value: "Cleaning soap" } });
+
+    expect(saveBtn).toBeEnabled();
+    expect(screen.getByText("Total 1,000")).toBeInTheDocument();
+
+    // Add and remove a third row to verify remove works and updates total
+    fireEvent.click(screen.getByRole("button", { name: /add expense/i }));
+    expect(screen.getByText("Expense #3")).toBeInTheDocument();
+    const amount3 = document.getElementById("expAmount-2") as HTMLInputElement;
+    fireEvent.change(amount3, { target: { value: "100" } });
+    expect(screen.getByText("Total 1,100")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Remove expense 3" }));
+    expect(screen.queryByText("Expense #3")).not.toBeInTheDocument();
+    expect(screen.getByText("Total 1,000")).toBeInTheDocument();
+
+    // Submit all rows in one call
+    fireEvent.click(saveBtn);
+
+    await waitFor(() => {
+      expect(miscExpensesApi.createMiscExpensesBatch).toHaveBeenCalledTimes(1);
+    });
+    expect(miscExpensesApi.createMiscExpensesBatch).toHaveBeenCalledWith(
+      "test-token",
+      "org-1",
+      "branch-1",
+      [
+        expect.objectContaining({
+          amount: 250,
+          category: "Bills",
+          description: "Water bill",
+          incurredBy: "Cashier",
+        }),
+        expect.objectContaining({
+          amount: 750,
+          category: "Supplies",
+          description: "Cleaning soap",
+          incurredBy: "Cashier",
+        }),
+      ]
+    );
+  });
+
+  it("shows error banner when batch expense submission fails", async () => {
+    vi.mocked(miscExpensesApi.createMiscExpensesBatch).mockRejectedValueOnce(
+      Object.assign(new Error("Date recorded cannot be in the future."), {
+        data: { message: "Date recorded cannot be in the future.", requestId: "req-exp-1" },
+      })
+    );
+
+    renderPage({}, "/debts?tab=expenses");
+
+    const recordBtn = await screen.findByRole("button", { name: /^record$/i });
+    fireEvent.click(recordBtn);
+
+    fireEvent.change(document.getElementById("expAmount") as HTMLInputElement, {
+      target: { value: "500" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /^save$/i }));
+
+    await waitFor(() => {
+      const dialog = screen.getByRole("dialog");
+      expect(within(dialog).getByRole("alert")).toHaveTextContent(
+        "Date recorded cannot be in the future."
+      );
+    });
+  });
+
+  it("orders expenses with the last added (most recent createdAt) first and refreshes table after batch save", async () => {
+    const olderExpense: miscExpensesApi.MiscExpenseResponse = {
+      id: "exp-old",
+      amount: 100,
+      category: "Bills",
+      description: "Older lunch",
+      incurredBy: "Alpha",
+      receiptRef: null,
+      terminalId: null,
+      shiftId: null,
+      createdByStaffUserId: "user-1",
+      createdAt: "2026-12-10T10:00:00Z",
+    };
+    const newerExpense1: miscExpensesApi.MiscExpenseResponse = {
+      id: "exp-new-1",
+      amount: 250,
+      category: "Supplies",
+      description: "First in batch",
+      incurredBy: "Zebra",
+      receiptRef: null,
+      terminalId: null,
+      shiftId: null,
+      createdByStaffUserId: "user-1",
+      createdAt: "2026-12-16T12:00:00.000Z",
+    };
+    const newerExpense2: miscExpensesApi.MiscExpenseResponse = {
+      id: "exp-new-2",
+      amount: 400,
+      category: "Transport",
+      description: "Last in batch",
+      incurredBy: "Middle",
+      receiptRef: null,
+      terminalId: null,
+      shiftId: null,
+      createdByStaffUserId: "user-1",
+      createdAt: "2026-12-16T12:00:00.001Z",
+    };
+
+    vi.mocked(miscExpensesApi.fetchMiscExpenses)
+      .mockResolvedValue({
+        content: [olderExpense],
+        totalElements: 1,
+        totalPages: 1,
+        number: 0,
+        size: 10,
+        totalAmount: 100,
+      });
+
+    vi.mocked(miscExpensesApi.createMiscExpensesBatch).mockImplementationOnce(async () => {
+      vi.mocked(miscExpensesApi.fetchMiscExpenses).mockResolvedValue({
+        content: [olderExpense, newerExpense1, newerExpense2],
+        totalElements: 3,
+        totalPages: 1,
+        number: 0,
+        size: 10,
+        totalAmount: 750,
+      });
+      return [newerExpense1, newerExpense2];
+    });
+
+    renderPage({}, "/debts?tab=expenses");
+
+    await waitFor(() => {
+      expect(screen.getByText("Older lunch")).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /^record$/i }));
+    fireEvent.change(document.getElementById("expAmount") as HTMLInputElement, {
+      target: { value: "250" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /^save$/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText("Last in batch")).toBeInTheDocument();
+    });
+
+    const rows = screen.getAllByRole("row").slice(1); // skip header
+    expect(rows[0]).toHaveTextContent("Last in batch");
+    expect(rows[1]).toHaveTextContent("First in batch");
+    expect(rows[2]).toHaveTextContent("Older lunch");
+
+    const headers = screen.getAllByRole("columnheader").map((th) =>
+      th.textContent?.replace(/[↑↓\s]+$/g, "").trim()
+    );
+    expect(headers).toEqual([
+      "No.",
+      "Spent on",
+      "Amount",
+      "Posted on",
+      "Spent by",
+      "Description",
+      "Actions",
+    ]);
+  });
+
+  it("uses Spent on, Spent by, and Posted on labels in Group by selector and grouped table header", async () => {
+    vi.mocked(miscExpensesApi.fetchGroupedExpenses).mockResolvedValue([
+      {
+        groupKey: "Bills",
+        groupLabel: "Bills",
+        count: 2,
+        totalAmount: 500,
+      },
+    ]);
+
+    renderPage({}, "/debts?tab=expenses");
+
+    await waitFor(() => {
+      expect(document.getElementById("exp-group-by")).toBeInTheDocument();
+    });
+
+    const groupByInput = document.getElementById("exp-group-by") as HTMLInputElement;
+    fireEvent.focus(groupByInput);
+
+    const listbox = await screen.findByRole("listbox");
+    expect(within(listbox).getByText("Spent on")).toBeInTheDocument();
+    expect(within(listbox).getByText("Spent by")).toBeInTheDocument();
+    expect(within(listbox).getByText("Posted on")).toBeInTheDocument();
+
+    fireEvent.click(within(listbox).getByText("Spent on"));
+    await waitFor(() => {
+      expect(miscExpensesApi.fetchGroupedExpenses).toHaveBeenCalledWith(
+        "test-token",
+        "org-1",
+        "branch-1",
+        expect.objectContaining({ groupBy: "category" })
+      );
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText("Bills")).toBeInTheDocument();
+    });
+    const groupedHeaders = screen.getAllByRole("columnheader").map((th) => th.textContent?.trim());
+    expect(groupedHeaders).toEqual(["No.", "Spent on", "Amount"]);
+
+    const clearGroupBtn = screen.getByRole("button", { name: "Clear group" });
+    fireEvent.click(clearGroupBtn);
+    expect(screen.queryByRole("button", { name: "Clear group" })).not.toBeInTheDocument();
+    expect(
+      (document.getElementById("exp-group-by") as HTMLInputElement).value
+    ).toBe("None");
   });
 });
 

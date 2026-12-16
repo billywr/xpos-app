@@ -12,7 +12,7 @@ interface CostStructureChartProps {
 }
 
 const COST_COLORS = {
-  COGS: "#f59e0b", // Amber 500
+  COGS: "var(--accent-500, #f59e0b)",
   "Operating expenses": "#8b5cf6", // Purple 500
   Utilities: "#06b6d4", // Cyan 500
 };
@@ -71,7 +71,7 @@ export function CostStructureChart({
   return (
     <div className={DASHBOARD_CARD_STATIC_3D}>
       <div className="flex items-center gap-2 border-b border-slate-100 pb-3 dark:border-slate-700/60">
-        <div className="rounded-lg bg-amber-100 p-2 text-amber-600 dark:bg-amber-950/60 dark:text-amber-400">
+        <div className="rounded-lg bg-primary-50 p-2 text-primary-600 dark:bg-primary-950/40 dark:text-primary-400">
           <WalletCards className="h-5 w-5" />
         </div>
         <div>
@@ -87,7 +87,7 @@ export function CostStructureChart({
       <div className="mt-4 flex flex-col items-center">
         {isLoading ? (
           <div className="flex h-[240px] w-full items-center justify-center">
-            <div className="h-8 w-8 animate-spin rounded-full border-4 border-slate-200 border-t-amber-500 dark:border-slate-700" />
+            <div className="h-8 w-8 animate-spin rounded-full border-4 border-slate-200 border-t-primary-500 dark:border-slate-700" />
           </div>
         ) : totalCost === 0 ? (
           <div className="flex h-[240px] flex-col items-center justify-center text-slate-400 dark:text-slate-500">

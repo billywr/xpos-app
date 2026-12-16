@@ -40,7 +40,7 @@ import {
   fetchMiscExpenses,
   fetchGroupedExpenses,
   fetchExpenseCategories,
-  createMiscExpense,
+  createMiscExpensesBatch,
   updateMiscExpense,
   cancelMiscExpense,
   type MiscExpenseResponse,
@@ -112,7 +112,6 @@ import {
   Minus,
   Loader2,
   Pencil,
-  XCircle,
   Banknote,
   Receipt,
   FileDown,
@@ -120,6 +119,7 @@ import {
   X,
   Building2,
   History,
+  Trash2,
 } from "lucide-react";
 import { AdminTabList, AdminTabPanel } from "@/components/ui/AdminTabs";
 import { SearchableSelect } from "@/components/SearchableSelect";
@@ -272,20 +272,14 @@ function getDebtSearchableText(row: CustomerDebtResponse): string {
   );
 }
 
-/**
- * Sort key for expenses: prefer the "incurred by" person's name, fall back to
- * the description so every row has something to sort against.
- */
-function expenseSortKey(e: MiscExpenseResponse): string {
-  return (e.incurredBy && e.incurredBy.trim()) || e.description || "";
-}
-
-function expenseByNameAsc(a: MiscExpenseResponse, b: MiscExpenseResponse): number {
-  return expenseSortKey(a).localeCompare(
-    expenseSortKey(b),
-    undefined,
-    { sensitivity: "base" },
-  );
+/** Most recently saved/created expense first (descending createdAt). */
+function expenseByCreatedDesc(a: MiscExpenseResponse, b: MiscExpenseResponse): number {
+  const aTime = Date.parse(a.createdAt);
+  const bTime = Date.parse(b.createdAt);
+  if (Number.isFinite(aTime) && Number.isFinite(bTime) && aTime !== bTime) {
+    return bTime - aTime;
+  }
+  return b.createdAt.localeCompare(a.createdAt);
 }
 
 const EXPENSE_SORT: Record<string, (row: MiscExpenseResponse) => unknown> = {
@@ -321,9 +315,9 @@ const DEBT_GROUP_BY_OPTIONS: { value: DebtGroupByOption; label: string }[] = [
 
 const EXPENSE_GROUP_BY_OPTIONS: { value: ExpenseGroupByOption; label: string }[] = [
   { value: "none", label: "None" },
-  { value: "category", label: "Category" },
-  { value: "incurredBy", label: "Incurred by" },
-  { value: "date", label: "Recorded Date" },
+  { value: "category", label: "Spent on" },
+  { value: "incurredBy", label: "Spent by" },
+  { value: "date", label: "Posted on" },
 ];
 
 
@@ -434,6 +428,32 @@ function RecordedDateFilters(props: {
 
 type TabId = "utilities" | "debts" | "repayment" | "expenses";
 const VALID_DEBT_EXPENSE_TABS: readonly TabId[] = ["expenses", "debts", "repayment", "utilities"] as const;
+
+interface ExpenseFormRow {
+  key: string;
+  recordedOn: string;
+  amount: string;
+  category: string;
+  incurredBy: string;
+  description: string;
+  receiptRef: string;
+}
+
+let expRowSeq = 0;
+function buildExpenseFormRow(
+  defaults?: Partial<Omit<ExpenseFormRow, "key">>
+): ExpenseFormRow {
+  expRowSeq += 1;
+  return {
+    key: `exp-row-${expRowSeq}`,
+    recordedOn: defaults?.recordedOn ?? todayInputValue(),
+    amount: defaults?.amount ?? "",
+    category: defaults?.category ?? "Bills",
+    incurredBy: defaults?.incurredBy ?? "",
+    description: defaults?.description ?? "",
+    receiptRef: defaults?.receiptRef ?? "",
+  };
+}
 
 // ---------------------------------------------------------------------------
 // Main page component
@@ -614,15 +634,11 @@ export function DebtsAndExpensesPage({
   const [expensesPage, setExpensesPage] = useState(0);
   const [expensesPageSize, setExpensesPageSize] = usePageSizeState("expenses-panel", DEFAULT_EXPENSES_PAGE_SIZE, [10, 20, 50, 100]);
   const [expFormOpen, setExpFormOpen] = useState(false);
-  const [expFormAmount, setExpFormAmount] = useState("");
-  const [expFormCategory, setExpFormCategory] = useState("Bills");
-  const [expFormDescription, setExpFormDescription] = useState("");
-  const [expFormIncurredBy, setExpFormIncurredBy] = useState(() => {
+  const [expFormRows, setExpFormRows] = useState<ExpenseFormRow[]>(() => {
     const list = readSavedIncurredByPresets(orgId, branchId, []);
-    return list[0] ?? "";
+    return [buildExpenseFormRow({ incurredBy: list[0] ?? "" })];
   });
-  const [expFormReceiptRef, setExpFormReceiptRef] = useState("");
-  const [expFormRecordedOn, setExpFormRecordedOn] = useState(todayInputValue());
+  const [expFormError, setExpFormError] = useState<string | null>(null);
   const [expEditFormOpen, setExpEditFormOpen] = useState(false);
   const [editingExpense, setEditingExpense] = useState<MiscExpenseResponse | null>(null);
   const [editExpAmount, setEditExpAmount] = useState("");
@@ -637,6 +653,7 @@ export function DebtsAndExpensesPage({
     sortColumn: expSortColumn,
     sortDirection: expSortDirection,
     toggleSort: toggleExpSort,
+    setSort: setExpSort,
   } = useTableSort("expenses");
 
   const [expGroupBy, setExpGroupBy] = useState<ExpenseGroupByOption>("none");
@@ -866,9 +883,13 @@ export function DebtsAndExpensesPage({
     enabled: Boolean(token && orgId && branchId && dateRangeReady),
   });
 
-  // Full dataset for the current date range — powers cross-page search.
-  const { data: expensesTotalPage } = useQuery({
-    queryKey: ["operator-misc-expenses-all", token, orgId, branchId, fromDate, toDate, onRecordedDate],
+  // Full dataset for the current date range — powers cross-page search and ordering.
+  const {
+    data: expensesTotalPage,
+    refetch: refetchExpensesTotalPage,
+    isFetching: isExpensesTotalFetching,
+  } = useQuery({
+    queryKey: ["operator-misc-expenses", "all", token, orgId, branchId, fromDate, toDate, onRecordedDate],
     queryFn: () =>
       fetchMiscExpenses(token, orgId!, branchId!, {
         page: 0,
@@ -904,15 +925,19 @@ export function DebtsAndExpensesPage({
     (cat: string) => {
       const updated = removeExpenseCategory(orgId, branchId, cat, categoriesFromApi ?? []);
       setExpenseCategories(updated);
-      if (expFormCategory.localeCompare(cat.trim(), undefined, { sensitivity: "base" }) === 0) {
-        setExpFormCategory("");
-      }
+      setExpFormRows((prev) =>
+        prev.map((row) =>
+          row.category.localeCompare(cat.trim(), undefined, { sensitivity: "base" }) === 0
+            ? { ...row, category: "" }
+            : row
+        )
+      );
       if (editExpCategory.localeCompare(cat.trim(), undefined, { sensitivity: "base" }) === 0) {
         setEditExpCategory("");
       }
       toast.success(`"${cat.trim()}" removed from suggestions.`);
     },
-    [orgId, branchId, categoriesFromApi, expFormCategory, editExpCategory, toast]
+    [orgId, branchId, categoriesFromApi, editExpCategory, toast]
   );
 
   const seedIncurredBy = useMemo(() => {
@@ -928,8 +953,12 @@ export function DebtsAndExpensesPage({
   useEffect(() => {
     const list = readSavedIncurredByPresets(orgId, branchId, seedIncurredBy);
     setIncurredByList(list);
-    setExpFormIncurredBy((prev) => (prev ? prev : list[0] ?? ""));
-  }, [orgId, branchId, seedIncurredBy]);
+    if (!expFormOpen) {
+      setExpFormRows((prev) =>
+        prev.map((row) => (row.incurredBy ? row : { ...row, incurredBy: list[0] ?? "" }))
+      );
+    }
+  }, [orgId, branchId, seedIncurredBy, expFormOpen]);
 
   const incurredByOptions = useMemo(() => {
     return incurredByList.map((n) => ({ value: n, label: n }));
@@ -939,7 +968,6 @@ export function DebtsAndExpensesPage({
     (name: string) => {
       const updated = addIncurredByPreset(orgId, branchId, name, seedIncurredBy);
       setIncurredByList(updated);
-      setExpFormIncurredBy(name.trim());
       toast.success(`"${name.trim()}" added to suggestions.`);
     },
     [orgId, branchId, seedIncurredBy, toast]
@@ -949,15 +977,19 @@ export function DebtsAndExpensesPage({
     (name: string) => {
       const updated = removeIncurredByPreset(orgId, branchId, name, seedIncurredBy);
       setIncurredByList(updated);
-      if (expFormIncurredBy.localeCompare(name.trim(), undefined, { sensitivity: "base" }) === 0) {
-        setExpFormIncurredBy(updated[0] ?? "");
-      }
+      setExpFormRows((prev) =>
+        prev.map((row) =>
+          row.incurredBy.localeCompare(name.trim(), undefined, { sensitivity: "base" }) === 0
+            ? { ...row, incurredBy: updated[0] ?? "" }
+            : row
+        )
+      );
       if (editExpIncurredBy.localeCompare(name.trim(), undefined, { sensitivity: "base" }) === 0) {
         setEditExpIncurredBy(updated[0] ?? "");
       }
       toast.success(`"${name.trim()}" removed from suggestions.`);
     },
-    [orgId, branchId, seedIncurredBy, expFormIncurredBy, editExpIncurredBy, toast]
+    [orgId, branchId, seedIncurredBy, editExpIncurredBy, toast]
   );
 
   const { data: serverGroupedExpenses = [], isLoading: isGroupedExpensesLoading } = useQuery({
@@ -1158,23 +1190,29 @@ export function DebtsAndExpensesPage({
   // Expenses mutations
   // -----------------------------------------------------------------------
   const createExpMutation = useMutation({
-    mutationFn: (body: MiscExpenseCreateRequest) =>
-      createMiscExpense(token, orgId!, branchId!, body),
-    onSuccess: () => {
+    mutationFn: (items: MiscExpenseCreateRequest[]) =>
+      createMiscExpensesBatch(token, orgId!, branchId!, items),
+    onSuccess: (created) => {
       queryClient.invalidateQueries({ queryKey: ["operator-misc-expenses"] });
       queryClient.invalidateQueries({ queryKey: ["expense-categories"] });
+      setExpensesPage(0);
+      setExpSort(null);
       setExpFormOpen(false);
-      setExpFormAmount("");
-      setExpFormCategory("Bills");
-      setExpFormDescription("");
-      setExpFormIncurredBy(incurredByOptions[0]?.value ?? "");
-      setExpFormReceiptRef("");
-      setExpFormRecordedOn(todayInputValue());
-      toast.success("Expense recorded.", { title: "Miscellaneous expense" });
+      setExpFormError(null);
+      setExpFormRows([
+        buildExpenseFormRow({ incurredBy: incurredByOptions[0]?.value ?? "" }),
+      ]);
+      const count = Array.isArray(created) ? created.length : 1;
+      toast.success(
+        count > 1 ? `${count} expenses recorded.` : "Expense recorded.",
+        { title: "Miscellaneous expense" }
+      );
     },
     onError: (err) => {
       const requestId = getApiErrorRequestId(err);
-      toast.error(getApiErrorMessage(err), {
+      const msg = getApiErrorMessage(err);
+      setExpFormError(msg);
+      toast.error(msg, {
         detail: requestId ? `Reference: ${requestId}` : undefined,
       });
     },
@@ -1444,36 +1482,38 @@ export function DebtsAndExpensesPage({
     return Boolean(settleAmount.trim() && !isNaN(val) && val > 0 && val <= settleMaxAmount);
   }, [settleAmount, settleMaxAmount]);
 
+  const expFormTotalAmount = useMemo(() => {
+    return expFormRows.reduce((sum, row) => {
+      const parsed = parseFormattedAmount(row.amount);
+      return !isNaN(parsed) && parsed > 0 ? sum + parsed : sum;
+    }, 0);
+  }, [expFormRows]);
+
   const isExpFormValid = useMemo(() => {
-    if (expFormCustom.isFieldVisible("recordedOn") && expFormCustom.isFieldRequired("recordedOn", true)) {
-      if (!expFormRecordedOn.trim()) return false;
-    }
-    if (expFormCustom.isFieldVisible("amount") && expFormCustom.isFieldRequired("amount", true)) {
-      const parsed = parseFormattedAmount(expFormAmount);
-      if (isNaN(parsed) || parsed <= 0) return false;
-    }
-    if (expFormCustom.isFieldVisible("category") && expFormCustom.isFieldRequired("category", true)) {
-      if (!expFormCategory.trim()) return false;
-    }
-    if (expFormCustom.isFieldVisible("incurredBy") && expFormCustom.isFieldRequired("incurredBy", true)) {
-      if (!expFormIncurredBy.trim()) return false;
-    }
-    if (expFormCustom.isFieldVisible("description") && expFormCustom.isFieldRequired("description", false)) {
-      if (!expFormDescription.trim()) return false;
-    }
-    if (expFormCustom.isFieldVisible("receiptRef") && expFormCustom.isFieldRequired("receiptRef", false)) {
-      if (!expFormReceiptRef.trim()) return false;
-    }
-    return true;
-  }, [
-    expFormRecordedOn,
-    expFormAmount,
-    expFormCategory,
-    expFormIncurredBy,
-    expFormDescription,
-    expFormReceiptRef,
-    expFormCustom,
-  ]);
+    if (expFormRows.length === 0) return false;
+    return expFormRows.every((row) => {
+      if (expFormCustom.isFieldVisible("recordedOn") && expFormCustom.isFieldRequired("recordedOn", true)) {
+        if (!row.recordedOn.trim()) return false;
+      }
+      if (expFormCustom.isFieldVisible("amount") && expFormCustom.isFieldRequired("amount", true)) {
+        const parsed = parseFormattedAmount(row.amount);
+        if (isNaN(parsed) || parsed <= 0) return false;
+      }
+      if (expFormCustom.isFieldVisible("category") && expFormCustom.isFieldRequired("category", true)) {
+        if (!row.category.trim()) return false;
+      }
+      if (expFormCustom.isFieldVisible("incurredBy") && expFormCustom.isFieldRequired("incurredBy", true)) {
+        if (!row.incurredBy.trim()) return false;
+      }
+      if (expFormCustom.isFieldVisible("description") && expFormCustom.isFieldRequired("description", false)) {
+        if (!row.description.trim()) return false;
+      }
+      if (expFormCustom.isFieldVisible("receiptRef") && expFormCustom.isFieldRequired("receiptRef", false)) {
+        if (!row.receiptRef.trim()) return false;
+      }
+      return true;
+    });
+  }, [expFormRows, expFormCustom]);
 
   const isEditExpFormValid = useMemo(() => {
     if (expFormCustom.isFieldVisible("amount") && expFormCustom.isFieldRequired("amount", true)) {
@@ -1747,12 +1787,11 @@ export function DebtsAndExpensesPage({
     () => expensesTotalPage?.content ?? [],
     [expensesTotalPage],
   );
-  // Same approach as debts: render from the bulk dataset so the A–Z ordering
-  // holds across every page. Sort key is "incurredBy" when present (person's
-  // name), otherwise "description" — keeps rows with a real name grouped.
+  // We render from the bulk dataset (already fetched for search/totals), not
+  // the paginated API response — newest/last-saved expenses appear first by default.
   const baseExpenses = useMemo(() => {
     const source = expensesAll.length > 0 ? expensesAll : expenses;
-    return [...source].sort(expenseByNameAsc);
+    return [...source].sort(expenseByCreatedDesc);
   }, [expensesAll, expenses]);
   const [expSearchQuery, setExpSearchQuery] = useState("");
   const expSearchActive = expSearchQuery.trim().length > 0;
@@ -1870,33 +1909,110 @@ export function DebtsAndExpensesPage({
     }
   };
 
+  const openExpForm = () => {
+    setExpFormError(null);
+    setExpFormRows([
+      buildExpenseFormRow({ incurredBy: incurredByOptions[0]?.value ?? "" }),
+    ]);
+    setExpFormOpen(true);
+  };
+
+  const handleAddExpRow = () => {
+    setExpFormError(null);
+    setExpFormRows((prev) => {
+      const last = prev[prev.length - 1];
+      return [
+        ...prev,
+        buildExpenseFormRow({
+          recordedOn: last?.recordedOn ?? todayInputValue(),
+          category: last?.category ?? "Bills",
+          incurredBy: last?.incurredBy ?? (incurredByOptions[0]?.value ?? ""),
+        }),
+      ];
+    });
+  };
+
+  const handleUpdateExpRow = (
+    rowKey: string,
+    field: keyof Omit<ExpenseFormRow, "key">,
+    value: string
+  ) => {
+    setExpFormRows((prev) =>
+      prev.map((row) =>
+        row.key === rowKey
+          ? {
+              ...row,
+              [field]: field === "amount" ? formatAmountWithCommas(value, 6) : value,
+            }
+          : row
+      )
+    );
+  };
+
+  const handleRemoveExpRow = (rowKey: string) => {
+    setExpFormRows((prev) => (prev.length > 1 ? prev.filter((r) => r.key !== rowKey) : prev));
+  };
+
   const handleExpSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const amount = parseFormattedAmount(expFormAmount);
-    if (isNaN(amount) || amount <= 0) {
-      toast.error("Enter a valid amount.");
+    setExpFormError(null);
+
+    if (expFormRows.length === 0) {
+      setExpFormError("Add at least one expense.");
       return;
     }
-    if (expFormCustom.isFieldRequired("incurredBy", true) && !expFormIncurredBy.trim()) {
-      toast.error("Enter or select who incurred the expense.");
-      return;
+
+    const items: MiscExpenseCreateRequest[] = [];
+    for (let i = 0; i < expFormRows.length; i++) {
+      const row = expFormRows[i];
+      const rowLabel = expFormRows.length > 1 ? `Expense #${i + 1}: ` : "";
+      const amount = parseFormattedAmount(row.amount);
+      if (isNaN(amount) || amount <= 0) {
+        const msg = `${rowLabel}Enter a valid amount.`;
+        setExpFormError(msg);
+        toast.error(msg);
+        return;
+      }
+      if (expFormCustom.isFieldRequired("category", true) && !row.category.trim()) {
+        const msg = `${rowLabel}Enter or select what the expense was spent on.`;
+        setExpFormError(msg);
+        toast.error(msg);
+        return;
+      }
+      if (expFormCustom.isFieldRequired("incurredBy", true) && !row.incurredBy.trim()) {
+        const msg = `${rowLabel}Enter or select who incurred the expense.`;
+        setExpFormError(msg);
+        toast.error(msg);
+        return;
+      }
+      items.push({
+        amount,
+        category: row.category.trim(),
+        description: row.description.trim() || row.category.trim() || "General",
+        incurredBy: row.incurredBy.trim() || undefined,
+        receiptRef: row.receiptRef.trim() || undefined,
+        createdAt: recordedAtToCreatedAt(row.recordedOn),
+      });
     }
-    if (expFormCategory.trim()) {
-      const updatedCats = addExpenseCategory(orgId, branchId, expFormCategory.trim(), categoriesFromApi ?? []);
-      setExpenseCategories(updatedCats);
+
+    let latestCategories = categoriesFromApi ?? [];
+    let latestIncurred = seedIncurredBy;
+    let catsChanged = false;
+    let incurredChanged = false;
+    for (const row of expFormRows) {
+      if (row.category.trim()) {
+        latestCategories = addExpenseCategory(orgId, branchId, row.category.trim(), latestCategories);
+        catsChanged = true;
+      }
+      if (row.incurredBy.trim()) {
+        latestIncurred = addIncurredByPreset(orgId, branchId, row.incurredBy.trim(), latestIncurred);
+        incurredChanged = true;
+      }
     }
-    if (expFormIncurredBy.trim()) {
-      const updatedIncurred = addIncurredByPreset(orgId, branchId, expFormIncurredBy.trim(), seedIncurredBy);
-      setIncurredByList(updatedIncurred);
-    }
-    createExpMutation.mutate({
-      amount,
-      category: expFormCategory,
-      description: expFormDescription.trim() || expFormCategory || "General",
-      incurredBy: expFormIncurredBy.trim() || undefined,
-      receiptRef: expFormReceiptRef.trim() || undefined,
-      createdAt: recordedAtToCreatedAt(expFormRecordedOn),
-    });
+    if (catsChanged) setExpenseCategories(latestCategories);
+    if (incurredChanged) setIncurredByList(latestIncurred);
+
+    createExpMutation.mutate(items);
   };
 
   // -----------------------------------------------------------------------
@@ -2173,7 +2289,7 @@ export function DebtsAndExpensesPage({
               )}
               <button
                 type="button"
-                onClick={() => setExpFormOpen(true)}
+                onClick={openExpForm}
                 className="inline-flex items-center gap-1.5 rounded-lg bg-primary-600 px-3.5 py-2 text-sm font-medium text-white shadow-sm transition hover:bg-primary-700"
               >
                 <Plus className="h-4 w-4" />
@@ -2274,6 +2390,20 @@ export function DebtsAndExpensesPage({
                         className="w-48 sm:w-52"
                         controlClassName="border-slate-200 focus-within:border-primary-500 focus-within:ring-1 focus-within:ring-primary-500 dark:border-slate-600 dark:focus:border-primary-400 dark:focus:ring-primary-400"
                       />
+                      {debtGroupBy !== "none" ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDebtGroupBy("none");
+                            setDebtsPage(0);
+                          }}
+                          className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-500 hover:bg-slate-100 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-400 dark:hover:bg-slate-700"
+                          aria-label="Clear group"
+                          title="Clear group"
+                        >
+                          <X className="h-4 w-4" />
+                        </button>
+                      ) : null}
                     </div>
                   </div>
                   <div className="hidden xl:flex items-center shrink-0">
@@ -2288,11 +2418,6 @@ export function DebtsAndExpensesPage({
                     />
                   </div>
                 </div>
-                {onRecordedDate ? (
-                  <p className="hidden xl:block text-xs text-slate-500 dark:text-slate-400">
-                    Showing debts recorded on {onRecordedDate}
-                  </p>
-                ) : null}
               </div>
               <div className="flex min-h-0 flex-1 flex-col rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-800">
                 {(debtGroupBy !== "none" ? filteredGroupedDebts.length === 0 : filteredDebts.length === 0) ? (
@@ -2326,12 +2451,12 @@ export function DebtsAndExpensesPage({
                         <thead className="bg-slate-50 dark:bg-slate-700">
                           <tr>
                             {debtsTableCustom.showRowNumbers && (
-                              <TableRowNumberHead className={`${tableRowNoHead} ${debtsTableCustom.densityStyles.th} hidden xl:table-cell`} />
+                              <TableRowNumberHead className={`${debtsTableCustom.densityStyles.th} ${tableRowNoHead} hidden xl:table-cell`} />
                             )}
                             {debtGroupBy !== "none" ? (
                               <>
                                 <th
-                                  className={`${tableStickyHeadCell} ${debtsTableCustom.densityStyles.th} text-left font-semibold text-slate-700 dark:text-slate-300`}
+                                  className={`${tableStickyHeadCell} ${debtsTableCustom.densityStyles.th} text-left font-medium text-slate-600 dark:text-slate-300`}
                                 >
                                   {debtGroupBy === "customer"
                                     ? "Customer"
@@ -2341,17 +2466,17 @@ export function DebtsAndExpensesPage({
                                         ? "Status"
                                         : "Date"}
                                 </th>
-                                <th className={`${debtsTableCustom.densityStyles.th} text-left font-semibold text-slate-700 dark:text-slate-300`}>
+                                <th className={`${debtsTableCustom.densityStyles.th} text-left font-medium text-slate-600 dark:text-slate-300`}>
                                   Original
                                 </th>
-                                <th className={`${debtsTableCustom.densityStyles.th} text-left font-semibold text-slate-700 dark:text-slate-300`}>
+                                <th className={`${debtsTableCustom.densityStyles.th} text-left font-medium text-slate-600 dark:text-slate-300`}>
                                   Repaid
                                 </th>
-                                <th className={`${debtsTableCustom.densityStyles.th} text-left font-semibold text-slate-700 dark:text-slate-300`}>
+                                <th className={`${debtsTableCustom.densityStyles.th} text-left font-medium text-slate-600 dark:text-slate-300`}>
                                   Balance
                                 </th>
                                 {debtGroupBy === "customer" && (
-                                  <th className={`${debtsTableCustom.densityStyles.th} text-left font-semibold text-slate-700 dark:text-slate-300`}>
+                                  <th className={`${debtsTableCustom.densityStyles.th} text-left font-medium text-slate-600 dark:text-slate-300`}>
                                     Actions
                                   </th>
                                 )}
@@ -2384,7 +2509,7 @@ export function DebtsAndExpensesPage({
                                     sortDirection={debtSortDirection}
                                     onSort={toggleDebtSort}
                                     sortable={col.sortable !== false}
-                                    className={`${isSticky ? tableStickyHeadCell : ""} ${debtsTableCustom.densityStyles.th} ${alignCls} font-semibold text-slate-700 dark:text-slate-300`}
+                                    className={`${isSticky ? tableStickyHeadCell : ""} ${debtsTableCustom.densityStyles.th} ${alignCls} font-medium text-slate-600 dark:text-slate-300`}
                                   />
                                 );
                               })
@@ -2397,14 +2522,14 @@ export function DebtsAndExpensesPage({
                               <tr key={group.groupKey} className={`${tableBodyRow} ${debtsTableCustom.zebraStriping && (index) % 2 === 1 ? tableBodyRowZebra : ""}`}>
                                 {debtsTableCustom.showRowNumbers && (
                                   <TableRowNumberCell
-                                    className={`${tableRowNoCell} ${debtsTableCustom.densityStyles.td} hidden xl:table-cell`}
+                                    className={`${debtsTableCustom.densityStyles.td} ${tableRowNoCell} hidden xl:table-cell`}
                                     page={0}
                                     pageSize={filteredGroupedDebts.length}
                                     indexInPage={index}
                                   />
                                 )}
                                 <td
-                                  className={`${tableStickyFirstCell} ${debtsTableCustom.densityStyles.td} font-bold text-slate-900 dark:text-white`}
+                                  className={`${tableStickyFirstCell} ${debtsTableCustom.densityStyles.td} text-slate-600 dark:text-slate-400`}
                                 >
                                   <div className="flex items-center gap-2">
                                     <span>{group.groupLabel}</span>
@@ -2413,13 +2538,13 @@ export function DebtsAndExpensesPage({
                                     </span>
                                   </div>
                                 </td>
-                                <td className={`${debtsTableCustom.densityStyles.td} text-left font-semibold tabular-nums text-slate-700 dark:text-slate-300`}>
+                                <td className={`${debtsTableCustom.densityStyles.td} text-left tabular-nums text-slate-600 dark:text-slate-400`}>
                                   {formatAmount(group.totalAmount)}
                                 </td>
-                                <td className={`${debtsTableCustom.densityStyles.td} text-left font-semibold tabular-nums text-emerald-600 dark:text-emerald-400`}>
+                                <td className={`${debtsTableCustom.densityStyles.td} text-left tabular-nums text-emerald-600 dark:text-emerald-400`}>
                                   {formatAmount(group.totalAmountSettled)}
                                 </td>
-                                <td className={`${debtsTableCustom.densityStyles.td} text-left font-bold tabular-nums text-red-600 dark:text-red-400`}>
+                                <td className={`${debtsTableCustom.densityStyles.td} text-left tabular-nums text-red-600 dark:text-red-400`}>
                                   {formatAmount(group.totalOutstanding)}
                                 </td>
                                 {debtGroupBy === "customer" && (
@@ -2427,7 +2552,7 @@ export function DebtsAndExpensesPage({
                                     <button
                                       type="button"
                                       onClick={() => openCustomerHistory(group.groupLabel)}
-                                      className="inline-flex items-center gap-1 rounded p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-800 sm:p-1.5 dark:text-slate-400 dark:hover:bg-slate-600 dark:hover:text-white"
+                                      className="inline-flex items-center gap-1 rounded p-1 text-primary-600 hover:bg-primary-50 hover:text-primary-700 sm:p-1.5 dark:text-primary-400 dark:hover:bg-primary-900/30 dark:hover:text-primary-300"
                                       title={`View repayment history for ${group.groupLabel}`}
                                     >
                                       <History className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
@@ -2440,7 +2565,7 @@ export function DebtsAndExpensesPage({
                             visibleDebts.map((d: CustomerDebtResponse, index) => (
                               <tr key={d.id} className={`${tableBodyRow} ${debtsTableCustom.zebraStriping && (index) % 2 === 1 ? tableBodyRowZebra : ""}`}>
                                 {debtsTableCustom.showRowNumbers && (
-                                  <TableRowNumberCell className={`${tableRowNoCell} ${debtsTableCustom.densityStyles.td} hidden xl:table-cell`} page={debtsPage} pageSize={debtsPageSize} indexInPage={index} />
+                                  <TableRowNumberCell className={`${debtsTableCustom.densityStyles.td} ${tableRowNoCell} hidden xl:table-cell`} page={debtsPage} pageSize={debtsPageSize} indexInPage={index} />
                                 )}
                                 {debtsTableCustom.visibleColumns.map((col, colIdx) => {
                                   const alignCls =
@@ -2455,7 +2580,7 @@ export function DebtsAndExpensesPage({
                                       return (
                                         <td
                                           key={col.key}
-                                          className={`${tdBase} font-bold text-slate-900 dark:text-white ${
+                                          className={`${tdBase} text-slate-600 dark:text-slate-400 ${
                                             inlineNameDebtId !== d.id
                                               ? "cursor-pointer hover:underline"
                                               : ""
@@ -2560,7 +2685,7 @@ export function DebtsAndExpensesPage({
                                       return (
                                         <td
                                           key={col.key}
-                                          className={`${tdBase} tabular-nums font-bold text-emerald-600 dark:text-emerald-400 ${
+                                          className={`${tdBase} tabular-nums text-emerald-600 dark:text-emerald-400 ${
                                             canRecordPayment(d) && inlinePayDebtId !== d.id
                                               ? "cursor-pointer hover:underline"
                                               : ""
@@ -2657,7 +2782,7 @@ export function DebtsAndExpensesPage({
                                       );
                                     case "outstanding":
                                       return (
-                                        <td key={col.key} className={`${tdBase} tabular-nums font-bold text-red-600 dark:text-red-400`}>
+                                        <td key={col.key} className={`${tdBase} tabular-nums font-normal text-red-600 dark:text-red-400`}>
                                           {formatAmount(d.outstanding)}
                                         </td>
                                       );
@@ -2714,7 +2839,7 @@ export function DebtsAndExpensesPage({
                                         <td key={col.key} className={tdBase}>
                                           <div className="flex flex-wrap justify-start gap-1">
                                             {canRecordPayment(d) && (
-                                              <button type="button" onClick={() => openSettleForm(d)} className="rounded p-1 text-emerald-600 hover:bg-emerald-50 sm:p-1.5 dark:text-emerald-400 dark:hover:bg-emerald-900/30" title="Record payment">
+                                              <button type="button" onClick={() => openSettleForm(d)} className="rounded p-1 text-primary-600 hover:bg-primary-50 hover:text-primary-700 sm:p-1.5 dark:text-primary-400 dark:hover:bg-primary-900/30 dark:hover:text-primary-300" title="Record payment">
                                                 <Banknote className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
                                               </button>
                                             )}
@@ -2722,20 +2847,20 @@ export function DebtsAndExpensesPage({
                                               <button
                                                 type="button"
                                                 onClick={() => openDebtHistory(d)}
-                                                className="rounded p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-700 sm:p-1.5 dark:text-slate-400 dark:hover:bg-slate-600 dark:hover:text-slate-200"
+                                                className="rounded p-1 text-primary-600 hover:bg-primary-50 hover:text-primary-700 sm:p-1.5 dark:text-primary-400 dark:hover:bg-primary-900/30 dark:hover:text-primary-300"
                                                 title="View repayment history"
                                               >
                                                 <History className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
                                               </button>
                                             )}
                                             {canRecordPayment(d) && canEditDebt(d) && (
-                                              <button type="button" onClick={() => openDebtEditForm(d)} className="rounded p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-700 sm:p-1.5 dark:text-slate-400 dark:hover:bg-slate-600 dark:hover:text-slate-200" title="Edit customer debt">
+                                              <button type="button" onClick={() => openDebtEditForm(d)} className="rounded p-1 text-primary-600 hover:bg-primary-50 hover:text-primary-700 sm:p-1.5 dark:text-primary-400 dark:hover:bg-primary-900/30 dark:hover:text-primary-300" title="Edit customer debt">
                                                 <Pencil className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
                                               </button>
                                             )}
                                             {canClearDebt(d) && (
-                                              <button type="button" onClick={() => setClearDialogDebt(d)} className="rounded p-1 text-slate-500 hover:bg-red-50 hover:text-red-600 sm:p-1.5 dark:text-slate-400 dark:hover:bg-red-900/30 dark:hover:text-red-400" title="Clear debt">
-                                                <XCircle className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+                                              <button type="button" onClick={() => setClearDialogDebt(d)} className="rounded p-1 text-primary-600 hover:bg-red-50 hover:text-red-600 sm:p-1.5 dark:text-primary-400 dark:hover:bg-red-900/30 dark:hover:text-red-400" title="Clear debt" aria-label="Clear debt">
+                                                <Trash2 className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
                                               </button>
                                             )}
                                           </div>
@@ -2823,7 +2948,7 @@ export function DebtsAndExpensesPage({
                         {branchRepaymentDailyTotals.map((day) => (
                           <span
                             key={day.date}
-                            className="inline-flex items-center gap-1.5 rounded-full border border-primary-200 bg-primary-50 px-2.5 py-1 text-xs font-medium text-primary-800 dark:border-primary-500/30 dark:bg-primary-500/10 dark:text-primary-300"
+                            className="inline-flex items-center gap-1.5 rounded-full border border-primary-300 bg-primary-50 px-2.5 py-1 text-xs font-medium text-primary-800 dark:border-primary-500/40 dark:bg-primary-950/40 dark:text-primary-300"
                           >
                             <span>{formatDate(day.date)}</span>
                             <span className="font-bold tabular-nums">
@@ -2852,11 +2977,6 @@ export function DebtsAndExpensesPage({
                     </div>
                   </div>
                 </div>
-                {onRecordedDate ? (
-                  <p className="hidden xl:block text-xs text-slate-500 dark:text-slate-400">
-                    Showing repayments recorded on {onRecordedDate}
-                  </p>
-                ) : null}
               </div>
 
               <div className="flex min-h-0 flex-1 flex-col rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-800">
@@ -2882,7 +3002,7 @@ export function DebtsAndExpensesPage({
                         <thead className="bg-slate-50 dark:bg-slate-700">
                           <tr>
                             {repaymentsTableCustom.showRowNumbers && (
-                              <TableRowNumberHead className={`${tableRowNoHead} ${repaymentsTableCustom.densityStyles.th}`} />
+                              <TableRowNumberHead className={`${repaymentsTableCustom.densityStyles.th} ${tableRowNoHead}`} />
                             )}
                             {repaymentsTableCustom.visibleColumns.map((col, colIdx) => {
                               const alignCls =
@@ -2904,7 +3024,7 @@ export function DebtsAndExpensesPage({
                                     setRepaymentsPage(0);
                                   }}
                                   sortable={col.sortable !== false}
-                                  className={`${isSticky ? tableStickyHeadCell : ""} ${repaymentsTableCustom.densityStyles.th} ${alignCls} font-semibold text-slate-700 dark:text-slate-300`}
+                                  className={`${isSticky ? tableStickyHeadCell : ""} ${repaymentsTableCustom.densityStyles.th} ${alignCls} font-medium text-slate-600 dark:text-slate-300`}
                                 />
                               );
                             })}
@@ -2918,7 +3038,7 @@ export function DebtsAndExpensesPage({
                             >
                               {repaymentsTableCustom.showRowNumbers && (
                                 <TableRowNumberCell
-                                  className={`${tableRowNoCell} ${repaymentsTableCustom.densityStyles.td}`}
+                                  className={`${repaymentsTableCustom.densityStyles.td} ${tableRowNoCell}`}
                                   page={safeRepaymentsPage}
                                   pageSize={repaymentsPageSize}
                                   indexInPage={idx}
@@ -2935,7 +3055,7 @@ export function DebtsAndExpensesPage({
                                 switch (col.key) {
                                   case "customerName":
                                     return (
-                                      <td key={col.key} className={`${tdBase} font-bold text-slate-900 dark:text-white`}>
+                                      <td key={col.key} className={`${tdBase} text-slate-600 dark:text-slate-400`}>
                                         <button
                                           type="button"
                                           onClick={() => openCustomerHistory(r.customerName)}
@@ -2948,7 +3068,7 @@ export function DebtsAndExpensesPage({
                                     );
                                   case "paidOn":
                                     return (
-                                      <td key={col.key} className={`${tdBase} whitespace-nowrap text-slate-700 dark:text-slate-300`}>
+                                      <td key={col.key} className={`${tdBase} whitespace-nowrap text-slate-600 dark:text-slate-400`}>
                                         {formatDate(r.paidDate || r.paidAt)}
                                       </td>
                                     );
@@ -2969,7 +3089,7 @@ export function DebtsAndExpensesPage({
                                   case "repaid":
                                     return (
                                       <td key={col.key} className={`${tdBase} tabular-nums`}>
-                                        <span className="font-bold text-emerald-600 dark:text-emerald-400">
+                                        <span className="text-emerald-600 dark:text-emerald-400">
                                           {formatAmount(r.paymentAmount)}
                                         </span>
                                       </td>
@@ -2977,7 +3097,7 @@ export function DebtsAndExpensesPage({
                                   case "debtAfter":
                                     return (
                                       <td key={col.key} className={`${tdBase} tabular-nums`}>
-                                        <span className="font-semibold text-rose-600 dark:text-rose-400">
+                                        <span className="text-rose-600 dark:text-rose-400">
                                           {formatAmount(r.debtBalanceAfter)}
                                         </span>
                                       </td>
@@ -2985,7 +3105,7 @@ export function DebtsAndExpensesPage({
                                   case "totalBefore":
                                     return (
                                       <td key={col.key} className={`${tdBase} tabular-nums`}>
-                                        <span className="font-medium text-slate-700 dark:text-slate-200">
+                                        <span className="text-slate-600 dark:text-slate-200">
                                           {formatAmount(r.customerTotalBefore)}
                                         </span>
                                       </td>
@@ -2993,7 +3113,7 @@ export function DebtsAndExpensesPage({
                                   case "totalAfter":
                                     return (
                                       <td key={col.key} className={`${tdBase} tabular-nums`}>
-                                        <span className="font-bold text-primary-600 dark:text-primary-400">
+                                        <span className="text-primary-600 dark:text-primary-400">
                                           {formatAmount(r.customerTotalAfter)}
                                         </span>
                                       </td>
@@ -3039,7 +3159,7 @@ export function DebtsAndExpensesPage({
                   label="Total repaid"
                   value={formatCurrency(branchRepaymentsTotalInRange)}
                   tone="primary"
-                  className="min-w-[min(100%,17rem)] max-w-full shrink-0"
+                  className="min-w-[min(100%,17rem)] max-w-full shrink-0 stat-chip-surface--primary"
                 />
               </div>
             </>
@@ -3099,6 +3219,20 @@ export function DebtsAndExpensesPage({
                       className="w-48 sm:w-52"
                       controlClassName="border-slate-200 focus-within:border-primary-500 focus-within:ring-1 focus-within:ring-primary-500 dark:border-slate-600 dark:focus:border-primary-400 dark:focus:ring-primary-400"
                     />
+                    {expGroupBy !== "none" ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setExpGroupBy("none");
+                          setExpensesPage(0);
+                        }}
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-500 hover:bg-slate-100 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-400 dark:hover:bg-slate-700"
+                        aria-label="Clear group"
+                        title="Clear group"
+                      >
+                        <X className="h-4 w-4" />
+                      </button>
+                    ) : null}
                   </div>
                   <div className="hidden xl:flex items-center shrink-0">
                     <RecordedDateFilters
@@ -3112,11 +3246,6 @@ export function DebtsAndExpensesPage({
                     />
                   </div>
                 </div>
-                {onRecordedDate ? (
-                  <p className="hidden xl:block text-xs text-slate-500 dark:text-slate-400">
-                    Showing expenses recorded on {onRecordedDate}
-                  </p>
-                ) : null}
               </div>
               <div className="flex min-h-0 flex-1 flex-col rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-800">
                 {(expGroupBy !== "none" ? filteredGroupedExpenses.length === 0 : filteredExpenses.length === 0) ? (
@@ -3128,7 +3257,7 @@ export function DebtsAndExpensesPage({
                     {!expSearchActive && (
                       <button
                         type="button"
-                        onClick={() => setExpFormOpen(true)}
+                        onClick={openExpForm}
                         className="mt-4 inline-flex items-center gap-2 rounded-lg border border-primary-500 bg-transparent px-4 py-2 text-sm font-medium text-primary-600 hover:bg-primary-50 dark:text-primary-400 dark:hover:bg-primary-950/30"
                       >
                         <Plus className="h-4 w-4" />
@@ -3150,20 +3279,20 @@ export function DebtsAndExpensesPage({
                         <thead className="bg-slate-50 dark:bg-slate-700">
                           <tr>
                             {expensesTableCustom.showRowNumbers && (
-                              <TableRowNumberHead className={`${tableRowNoHead} ${expensesTableCustom.densityStyles.th} hidden xl:table-cell`} />
+                              <TableRowNumberHead className={`${expensesTableCustom.densityStyles.th} ${tableRowNoHead} hidden xl:table-cell`} />
                             )}
                             {expGroupBy !== "none" ? (
                               <>
                                 <th
-                                  className={`${tableStickyHeadCell} ${expensesTableCustom.densityStyles.th} text-left font-semibold text-slate-700 dark:text-slate-300`}
+                                  className={`${tableStickyHeadCell} ${expensesTableCustom.densityStyles.th} text-left font-medium text-slate-600 dark:text-slate-300`}
                                 >
                                   {expGroupBy === "category"
-                                    ? "Category"
+                                    ? "Spent on"
                                     : expGroupBy === "incurredBy"
-                                      ? "Incurred by"
-                                      : "Date"}
+                                      ? "Spent by"
+                                      : "Posted on"}
                                 </th>
-                                <th className={`${expensesTableCustom.densityStyles.th} text-left font-semibold text-slate-700 dark:text-slate-300`}>
+                                <th className={`${expensesTableCustom.densityStyles.th} text-left font-medium text-slate-600 dark:text-slate-300`}>
                                   Amount
                                 </th>
                               </>
@@ -3175,7 +3304,7 @@ export function DebtsAndExpensesPage({
                                     : col.align === "center"
                                       ? "text-center"
                                       : "text-left";
-                                const isSticky = colIdx === 0 || col.key === "incurredBy";
+                                const isSticky = colIdx === 0;
                                 return (
                                   <SortableTableHead
                                     key={col.key}
@@ -3185,7 +3314,7 @@ export function DebtsAndExpensesPage({
                                     sortDirection={expSortDirection}
                                     onSort={toggleExpSort}
                                     sortable={col.sortable !== false}
-                                    className={`${isSticky ? tableStickyHeadCell : ""} ${expensesTableCustom.densityStyles.th} ${alignCls} font-semibold text-slate-700 dark:text-slate-300`}
+                                    className={`${isSticky ? tableStickyHeadCell : ""} ${expensesTableCustom.densityStyles.th} ${alignCls} font-medium text-slate-600 dark:text-slate-300`}
                                   />
                                 );
                               })
@@ -3198,14 +3327,14 @@ export function DebtsAndExpensesPage({
                               <tr key={group.groupKey} className={`${tableBodyRow} ${expensesTableCustom.zebraStriping && (index) % 2 === 1 ? tableBodyRowZebra : ""}`}>
                                 {expensesTableCustom.showRowNumbers && (
                                   <TableRowNumberCell
-                                    className={`${tableRowNoCell} ${expensesTableCustom.densityStyles.td} hidden xl:table-cell`}
+                                    className={`${expensesTableCustom.densityStyles.td} ${tableRowNoCell} hidden xl:table-cell`}
                                     page={0}
                                     pageSize={filteredGroupedExpenses.length}
                                     indexInPage={index}
                                   />
                                 )}
                                 <td
-                                  className={`${tableStickyFirstCell} ${expensesTableCustom.densityStyles.td} font-bold text-slate-900 dark:text-white`}
+                                  className={`${tableStickyFirstCell} ${expensesTableCustom.densityStyles.td} text-slate-600 dark:text-slate-400`}
                                 >
                                   <div className="flex items-center gap-2">
                                     <span>{group.groupLabel}</span>
@@ -3214,7 +3343,7 @@ export function DebtsAndExpensesPage({
                                     </span>
                                   </div>
                                 </td>
-                                <td className={`${expensesTableCustom.densityStyles.td} text-left font-semibold tabular-nums text-slate-700 dark:text-slate-300`}>
+                                <td className={`${expensesTableCustom.densityStyles.td} text-left tabular-nums text-slate-600 dark:text-slate-400`}>
                                   {formatAmount(group.totalAmount)}
                                 </td>
                               </tr>
@@ -3223,7 +3352,7 @@ export function DebtsAndExpensesPage({
                             visibleExpenses.map((e: MiscExpenseResponse, index) => (
                               <tr key={e.id} className={`${tableBodyRow} ${expensesTableCustom.zebraStriping && (index) % 2 === 1 ? tableBodyRowZebra : ""}`}>
                                 {expensesTableCustom.showRowNumbers && (
-                                  <TableRowNumberCell className={`${tableRowNoCell} ${expensesTableCustom.densityStyles.td} hidden xl:table-cell`} page={expensesPage} pageSize={expensesPageSize} indexInPage={index} />
+                                  <TableRowNumberCell className={`${expensesTableCustom.densityStyles.td} ${tableRowNoCell} hidden xl:table-cell`} page={expensesPage} pageSize={expensesPageSize} indexInPage={index} />
                                 )}
                                 {expensesTableCustom.visibleColumns.map((col, colIdx) => {
                                   const alignCls =
@@ -3232,17 +3361,17 @@ export function DebtsAndExpensesPage({
                                       : col.align === "center"
                                         ? "text-center"
                                         : "text-left";
-                                  const tdBase = `${colIdx === 0 || col.key === "incurredBy" ? tableStickyFirstCell : ""} ${expensesTableCustom.densityStyles.td} ${alignCls}`;
+                                  const tdBase = `${colIdx === 0 ? tableStickyFirstCell : ""} ${expensesTableCustom.densityStyles.td} ${alignCls}`;
                                   switch (col.key) {
                                     case "incurredBy":
                                       return (
-                                        <td key={col.key} className={`${tdBase} font-semibold text-slate-700 dark:text-slate-300`}>
+                                        <td key={col.key} className={`${tdBase} text-slate-600 dark:text-slate-400`}>
                                           {e.incurredBy ?? "—"}
                                         </td>
                                       );
                                     case "amount":
                                       return (
-                                        <td key={col.key} className={`${tdBase} font-semibold tabular-nums text-slate-700 dark:text-slate-300`}>
+                                        <td key={col.key} className={`${tdBase} tabular-nums text-slate-600 dark:text-slate-400`}>
                                           {formatAmount(e.amount)}
                                         </td>
                                       );
@@ -3276,11 +3405,11 @@ export function DebtsAndExpensesPage({
                                       return (
                                         <td key={col.key} className={tdBase}>
                                           <div className="flex justify-start gap-1">
-                                            <button type="button" onClick={() => openExpEditForm(e)} className="rounded p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-700 sm:p-1.5 dark:text-slate-400 dark:hover:bg-slate-600 dark:hover:text-slate-200" title="Edit">
+                                            <button type="button" onClick={() => openExpEditForm(e)} className="rounded p-1 text-primary-600 hover:bg-primary-50 hover:text-primary-700 sm:p-1.5 dark:text-primary-400 dark:hover:bg-primary-900/30 dark:hover:text-primary-300" title="Edit" aria-label="Edit">
                                               <Pencil className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
                                             </button>
-                                            <button type="button" onClick={() => setCancelDialogExpense(e)} className="rounded p-1 text-slate-500 hover:bg-red-50 hover:text-red-600 sm:p-1.5 dark:text-slate-400 dark:hover:bg-red-900/30 dark:hover:text-red-400" title="Delete">
-                                              <XCircle className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+                                            <button type="button" onClick={() => setCancelDialogExpense(e)} className="rounded p-1 text-primary-600 hover:bg-red-50 hover:text-red-600 sm:p-1.5 dark:text-primary-400 dark:hover:bg-red-900/30 dark:hover:text-red-400" title="Delete" aria-label="Delete">
+                                              <Trash2 className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
                                             </button>
                                           </div>
                                         </td>
@@ -3308,8 +3437,11 @@ export function DebtsAndExpensesPage({
                         }}
                         storageKey="expenses-panel"
                         sizeOptions={[10, 20, 50, 100]}
-                        onRefresh={() => void refetchExpenses()}
-                        isRefreshing={isExpensesFetching}
+                        onRefresh={() => {
+                          void refetchExpenses();
+                          void refetchExpensesTotalPage();
+                        }}
+                        isRefreshing={isExpensesFetching || isExpensesTotalFetching}
                       />
                     )}
                   </>
@@ -3529,7 +3661,7 @@ export function DebtsAndExpensesPage({
                       </div>
                       <div className="w-full text-right text-sm font-medium tabular-nums text-slate-800 dark:text-slate-200 sm:w-auto sm:text-left">{formatCurrency(line.qty * line.unitPrice)}</div>
                       <button type="button" onClick={() => removeBorrowedLine(line.itemId)} className="shrink-0 rounded-lg p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600 focus:outline-none focus:ring-2 focus:ring-red-500 dark:hover:bg-red-950/40 dark:hover:text-red-300" aria-label={`Remove ${line.itemName}`}>
-                        <XCircle className="h-4 w-4" />
+                        <Trash2 className="h-4 w-4" />
                       </button>
                     </li>
                   ))}
@@ -3712,27 +3844,27 @@ export function DebtsAndExpensesPage({
                 </p>
                 <div className="max-h-56 overflow-auto">
                   <table className="w-full text-sm">
-                    <thead className="bg-slate-100 text-left text-xs font-semibold text-slate-600 dark:bg-slate-700 dark:text-slate-300">
+                    <thead className="bg-slate-100 text-left text-xs font-medium text-slate-600 dark:bg-slate-700 dark:text-slate-300">
                       <tr>
-                        <th className="px-3 py-2">Recorded</th>
-                        <th className="px-3 py-2 text-left">Outstanding</th>
-                        <th className="px-3 py-2 text-left">Applied</th>
-                        <th className="px-3 py-2 text-left">After</th>
+                        <th className="px-3 py-[3px]">Recorded</th>
+                        <th className="px-3 py-[3px] text-left">Outstanding</th>
+                        <th className="px-3 py-[3px] text-left">Applied</th>
+                        <th className="px-3 py-[3px] text-left">After</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-200 dark:divide-slate-600">
                       {allocationPreview.allocations.map((line) => (
                         <tr key={line.debtId}>
-                          <td className="px-3 py-2 tabular-nums text-slate-600 dark:text-slate-400">
+                          <td className="px-3 py-[3px] tabular-nums text-slate-600 dark:text-slate-400">
                             {formatDate(line.createdAt)}
                           </td>
-                          <td className="px-3 py-2 text-left tabular-nums">
+                          <td className="px-3 py-[3px] text-left tabular-nums">
                             {formatAmount(line.outstandingBefore)}
                           </td>
-                          <td className="px-3 py-2 text-left tabular-nums text-emerald-600 dark:text-emerald-400">
+                          <td className="px-3 py-[3px] text-left tabular-nums text-emerald-600 dark:text-emerald-400">
                             {formatAmount(line.appliedAmount)}
                           </td>
-                          <td className="px-3 py-2 text-left tabular-nums">
+                          <td className="px-3 py-[3px] text-left tabular-nums">
                             {formatAmount(line.outstandingAfter)}
                           </td>
                         </tr>
@@ -3798,141 +3930,255 @@ export function DebtsAndExpensesPage({
         onClose={() => {
           setExpFormOpen(false);
           if (!createExpMutation.isPending) {
-            setExpFormAmount("");
-            setExpFormCategory("Bills");
-            setExpFormDescription("");
-            setExpFormIncurredBy(incurredByOptions[0]?.value ?? "");
-            setExpFormReceiptRef("");
-            setExpFormRecordedOn(todayInputValue());
+            setExpFormError(null);
+            setExpFormRows([
+              buildExpenseFormRow({ incurredBy: incurredByOptions[0]?.value ?? "" }),
+            ]);
           }
         }}
         title="Record expenses"
+        headerAction={
+          <div
+            className="text-lg font-bold tabular-nums text-slate-900 sm:text-xl dark:text-white"
+            aria-label={`Total ${formatAmount(expFormTotalAmount)}`}
+          >
+            Total {formatAmount(expFormTotalAmount)}
+          </div>
+        }
       >
-        <form onSubmit={handleExpSubmit} className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          {expFormCustom.isFieldVisible("recordedOn") && (
-            <div style={{ order: expFormCustom.getFieldOrder("recordedOn") }} className={expFormCustom.getFieldColSpan("recordedOn")}>
-              <label htmlFor="expRecordedOn" className="block text-sm font-medium text-slate-700 dark:text-slate-300">
-                {expFormCustom.getFieldLabel("recordedOn", "Date")}
-                {expFormCustom.isFieldRequired("recordedOn", true) && " *"}
-              </label>
-              <DateInput
-                id="expRecordedOn"
-                required={expFormCustom.isFieldRequired("recordedOn", true)}
-                max={todayInputValue()}
-                value={expFormRecordedOn}
-                onChange={(e) => setExpFormRecordedOn(e.target.value)}
-                placeholder={expFormCustom.getFieldPlaceholder("recordedOn", "YYYY-MM-DD")}
-                className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900 shadow-sm focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500 dark:border-slate-600 dark:bg-slate-700 dark:text-white"
-              />
+        <form onSubmit={handleExpSubmit} className="flex flex-col gap-4">
+          {expFormError && (
+            <div
+              className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800 dark:border-red-800 dark:bg-red-950/30 dark:text-red-200"
+              role="alert"
+            >
+              {expFormError}
             </div>
           )}
 
-          {expFormCustom.isFieldVisible("amount") && (
-            <div style={{ order: expFormCustom.getFieldOrder("amount") }} className={expFormCustom.getFieldColSpan("amount")}>
-              <label htmlFor="expAmount" className="block text-sm font-medium text-slate-700 dark:text-slate-300">
-                {expFormCustom.getFieldLabel("amount", "Amount")}
-                {expFormCustom.isFieldRequired("amount", true) && " *"}
-              </label>
-              <input
-                id="expAmount"
-                type="text"
-                inputMode="decimal"
-                required={expFormCustom.isFieldRequired("amount", true)}
-                value={expFormAmount}
-                onChange={(e) => setExpFormAmount(formatAmountWithCommas(e.target.value, 6))}
-                placeholder={expFormCustom.getFieldPlaceholder("amount", "0.00")}
-                className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900 shadow-sm focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500 dark:border-slate-600 dark:bg-slate-700 dark:text-white"
-              />
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="inline-flex items-center gap-2 text-sm font-medium text-slate-700 dark:text-slate-300">
+              <span>Expenses</span>
+              <CountBadge count={expFormRows.length} variant="neutral" />
             </div>
-          )}
+            <button
+              type="button"
+              onClick={handleAddExpRow}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-primary-300 bg-primary-50 px-3 py-1.5 text-xs font-semibold text-primary-700 shadow-sm transition hover:bg-primary-100 hover:border-primary-400 focus:outline-none focus:ring-2 focus:ring-primary-500 dark:border-primary-700/80 dark:bg-primary-950/60 dark:text-primary-300 dark:hover:bg-primary-900/60 dark:hover:border-primary-600"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              Add expense
+            </button>
+          </div>
 
-          {expFormCustom.isFieldVisible("category") && (
-            <div style={{ order: expFormCustom.getFieldOrder("category") }} className={expFormCustom.getFieldColSpan("category")}>
-              <label htmlFor="expCategory" className="block text-sm font-medium text-slate-700 dark:text-slate-300">
-                {expFormCustom.getFieldLabel("category", "Spent on")}
-                {expFormCustom.isFieldRequired("category", true) && " *"}
-              </label>
-              <SearchableSelect
-                id="expCategory"
-                options={expenseCategoryOptions}
-                value={expFormCategory}
-                onChange={setExpFormCategory}
-                allowCustomValue
-                placeholder={expFormCustom.getFieldPlaceholder("category", "Type or search…")}
-                className="mt-1 block w-full"
-                controlClassName="shadow-sm focus-within:border-primary-500 focus-within:ring-1 focus-within:ring-primary-500"
-                onAddOption={handleAddCategory}
-                onDeleteOption={handleDeleteCategory}
-                addOptionPlaceholder="New category name…"
-              />
-            </div>
-          )}
+          <div className="space-y-3">
+            {expFormRows.map((row, idx) => {
+              const idSuffix = idx === 0 ? "" : `-${idx}`;
+              const recordedOnId = `expRecordedOn${idSuffix}`;
+              const amountId = `expAmount${idSuffix}`;
+              const categoryId = `expCategory${idSuffix}`;
+              const incurredById = `expIncurredBy${idSuffix}`;
+              const descriptionId = `expDescription${idSuffix}`;
+              const receiptRefId = `expReceiptRef${idSuffix}`;
 
-          {expFormCustom.isFieldVisible("incurredBy") && (
-            <div style={{ order: expFormCustom.getFieldOrder("incurredBy") }} className={expFormCustom.getFieldColSpan("incurredBy")}>
-              <label htmlFor="expIncurredBy" className="block text-sm font-medium text-slate-700 dark:text-slate-300">
-                {expFormCustom.getFieldLabel("incurredBy", "Incurred by")}
-                {expFormCustom.isFieldRequired("incurredBy", true) && " *"}
-              </label>
-              <SearchableSelect
-                id="expIncurredBy"
-                options={incurredByOptions}
-                value={expFormIncurredBy}
-                onChange={setExpFormIncurredBy}
-                defaultToFirstOption
-                allowCustomValue
-                placeholder={expFormCustom.getFieldPlaceholder("incurredBy", "Type or search person…")}
-                className="mt-1 block w-full"
-                controlClassName="shadow-sm focus-within:border-primary-500 focus-within:ring-1 focus-within:ring-primary-500"
-                onAddOption={handleAddIncurredBy}
-                onDeleteOption={handleDeleteIncurredBy}
-                addOptionPlaceholder="New person name…"
-              />
-            </div>
-          )}
+              return (
+                <div
+                  key={row.key}
+                  className="rounded-lg border border-slate-200 bg-slate-50/50 p-3 dark:border-slate-600 dark:bg-transparent"
+                >
+                  {expFormRows.length > 1 && (
+                    <div className="mb-2.5 flex items-center justify-between border-b border-slate-200 pb-2 dark:border-slate-600">
+                      <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                        Expense #{idx + 1}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveExpRow(row.key)}
+                        className="rounded-lg p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600 focus:outline-none focus:ring-2 focus:ring-red-500 dark:hover:bg-red-950/40 dark:hover:text-red-300"
+                        aria-label={`Remove expense ${idx + 1}`}
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
+                  )}
 
-          {expFormCustom.isFieldVisible("description") && (
-            <div style={{ order: expFormCustom.getFieldOrder("description") }} className={expFormCustom.getFieldColSpan("description")}>
-              <label htmlFor="expDescription" className="block text-sm font-medium text-slate-700 dark:text-slate-300">
-                {expFormCustom.getFieldLabel("description", "Description")}
-                {expFormCustom.isFieldRequired("description", false) && " *"}
-              </label>
-              <input
-                id="expDescription"
-                type="text"
-                required={expFormCustom.isFieldRequired("description", false)}
-                value={expFormDescription}
-                onChange={(e) => setExpFormDescription(e.target.value)}
-                placeholder={expFormCustom.getFieldPlaceholder("description", "Optional description…")}
-                className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900 shadow-sm focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500 dark:border-slate-600 dark:bg-slate-700 dark:text-white"
-              />
-            </div>
-          )}
+                  <div className="space-y-3">
+                    {/* Level 1: Amount, Spent on, Incurred by */}
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      {expFormCustom.isFieldVisible("amount") && (
+                        <div>
+                          <label
+                            htmlFor={amountId}
+                            className="block text-sm font-medium text-slate-700 dark:text-slate-300"
+                          >
+                            {expFormCustom.getFieldLabel("amount", "Amount")}
+                            {expFormCustom.isFieldRequired("amount", true) && " *"}
+                          </label>
+                          <input
+                            id={amountId}
+                            type="text"
+                            inputMode="decimal"
+                            required={expFormCustom.isFieldRequired("amount", true)}
+                            value={row.amount}
+                            onChange={(e) => handleUpdateExpRow(row.key, "amount", e.target.value)}
+                            placeholder={expFormCustom.getFieldPlaceholder("amount", "0.00")}
+                            className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900 shadow-sm focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500 dark:border-slate-600 dark:bg-slate-700 dark:text-white"
+                          />
+                        </div>
+                      )}
 
-          {expFormCustom.isFieldVisible("receiptRef") && (
-            <div style={{ order: expFormCustom.getFieldOrder("receiptRef") }} className={expFormCustom.getFieldColSpan("receiptRef")}>
-              <label htmlFor="expReceiptRef" className="block text-sm font-medium text-slate-700 dark:text-slate-300">
-                {expFormCustom.getFieldLabel("receiptRef", "Receipt / Voucher Ref")}
-                {expFormCustom.isFieldRequired("receiptRef", false) && " *"}
-              </label>
-              <input
-                id="expReceiptRef"
-                type="text"
-                required={expFormCustom.isFieldRequired("receiptRef", false)}
-                value={expFormReceiptRef}
-                onChange={(e) => setExpFormReceiptRef(e.target.value)}
-                placeholder={expFormCustom.getFieldPlaceholder("receiptRef", "e.g. REC-1234")}
-                className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900 shadow-sm focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500 dark:border-slate-600 dark:bg-slate-700 dark:text-white"
-              />
-            </div>
-          )}
+                      {expFormCustom.isFieldVisible("category") && (
+                        <div>
+                          <label
+                            htmlFor={categoryId}
+                            className="block text-sm font-medium text-slate-700 dark:text-slate-300"
+                          >
+                            {expFormCustom.getFieldLabel("category", "Spent on")}
+                            {expFormCustom.isFieldRequired("category", true) && " *"}
+                          </label>
+                          <SearchableSelect
+                            id={categoryId}
+                            options={expenseCategoryOptions}
+                            value={row.category}
+                            onChange={(val) => handleUpdateExpRow(row.key, "category", val)}
+                            allowCustomValue
+                            placeholder={expFormCustom.getFieldPlaceholder("category", "Type or search…")}
+                            className="mt-1 block w-full"
+                            controlClassName="shadow-sm focus-within:border-primary-500 focus-within:ring-1 focus-within:ring-primary-500"
+                            onAddOption={handleAddCategory}
+                            onDeleteOption={handleDeleteCategory}
+                            addOptionPlaceholder="New category name…"
+                          />
+                        </div>
+                      )}
 
-          <div style={{ order: 9999 }} className="col-span-1 sm:col-span-2 grid grid-cols-2 gap-3 pt-4">
-            <button type="submit" disabled={createExpMutation.isPending || !isExpFormValid} className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-primary-600 px-4 py-2 text-sm font-medium text-white shadow-sm transition hover:bg-primary-700 focus:outline-none focus:ring-2 focus:ring-primary-500 disabled:opacity-50 disabled:cursor-not-allowed dark:bg-primary-500 dark:hover:bg-primary-600">
+                      {expFormCustom.isFieldVisible("incurredBy") && (
+                        <div>
+                          <label
+                            htmlFor={incurredById}
+                            className="block text-sm font-medium text-slate-700 dark:text-slate-300"
+                          >
+                            {expFormCustom.getFieldLabel("incurredBy", "Incurred by")}
+                            {expFormCustom.isFieldRequired("incurredBy", true) && " *"}
+                          </label>
+                          <SearchableSelect
+                            id={incurredById}
+                            options={incurredByOptions}
+                            value={row.incurredBy}
+                            onChange={(val) => handleUpdateExpRow(row.key, "incurredBy", val)}
+                            defaultToFirstOption
+                            allowCustomValue
+                            placeholder={expFormCustom.getFieldPlaceholder("incurredBy", "Type or search person…")}
+                            className="mt-1 block w-full"
+                            controlClassName="shadow-sm focus-within:border-primary-500 focus-within:ring-1 focus-within:ring-primary-500"
+                            onAddOption={handleAddIncurredBy}
+                            onDeleteOption={handleDeleteIncurredBy}
+                            addOptionPlaceholder="New person name…"
+                          />
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Level 2: Description, Date */}
+                    <div className="grid grid-cols-1 sm:grid-cols-6 gap-3">
+                      {expFormCustom.isFieldVisible("description") && (
+                        <div
+                          className={
+                            expFormCustom.isFieldVisible("recordedOn")
+                              ? "sm:col-span-4"
+                              : "sm:col-span-6"
+                          }
+                        >
+                          <label
+                            htmlFor={descriptionId}
+                            className="block text-sm font-medium text-slate-700 dark:text-slate-300"
+                          >
+                            {expFormCustom.getFieldLabel("description", "Description")}
+                            {expFormCustom.isFieldRequired("description", false) && " *"}
+                          </label>
+                          <input
+                            id={descriptionId}
+                            type="text"
+                            required={expFormCustom.isFieldRequired("description", false)}
+                            value={row.description}
+                            onChange={(e) => handleUpdateExpRow(row.key, "description", e.target.value)}
+                            placeholder={expFormCustom.getFieldPlaceholder("description", "Optional description…")}
+                            className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900 shadow-sm focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500 dark:border-slate-600 dark:bg-slate-700 dark:text-white"
+                          />
+                        </div>
+                      )}
+
+                      {expFormCustom.isFieldVisible("recordedOn") && (
+                        <div
+                          className={
+                            expFormCustom.isFieldVisible("description")
+                              ? "sm:col-span-2"
+                              : "sm:col-span-6"
+                          }
+                        >
+                          <label
+                            htmlFor={recordedOnId}
+                            className="block text-sm font-medium text-slate-700 dark:text-slate-300"
+                          >
+                            {expFormCustom.getFieldLabel("recordedOn", "Date")}
+                            {expFormCustom.isFieldRequired("recordedOn", true) && " *"}
+                          </label>
+                          <DateInput
+                            id={recordedOnId}
+                            required={expFormCustom.isFieldRequired("recordedOn", true)}
+                            max={todayInputValue()}
+                            value={row.recordedOn}
+                            onChange={(e) => handleUpdateExpRow(row.key, "recordedOn", e.target.value)}
+                            placeholder={expFormCustom.getFieldPlaceholder("recordedOn", "YYYY-MM-DD")}
+                            className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900 shadow-sm focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500 dark:border-slate-600 dark:bg-slate-700 dark:text-white"
+                          />
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Optional Level 3: Receipt / Voucher Ref if enabled in Form Customization */}
+                    {expFormCustom.isFieldVisible("receiptRef") && (
+                      <div>
+                        <label
+                          htmlFor={receiptRefId}
+                          className="block text-sm font-medium text-slate-700 dark:text-slate-300"
+                        >
+                          {expFormCustom.getFieldLabel("receiptRef", "Receipt / Voucher Ref")}
+                          {expFormCustom.isFieldRequired("receiptRef", false) && " *"}
+                        </label>
+                        <input
+                          id={receiptRefId}
+                          type="text"
+                          required={expFormCustom.isFieldRequired("receiptRef", false)}
+                          value={row.receiptRef}
+                          onChange={(e) => handleUpdateExpRow(row.key, "receiptRef", e.target.value)}
+                          placeholder={expFormCustom.getFieldPlaceholder("receiptRef", "e.g. REC-1234")}
+                          className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900 shadow-sm focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500 dark:border-slate-600 dark:bg-slate-700 dark:text-white"
+                        />
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="grid grid-cols-2 gap-3 pt-4">
+            <button
+              type="submit"
+              disabled={createExpMutation.isPending || !isExpFormValid}
+              className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-primary-600 px-4 py-2 text-sm font-medium text-white shadow-sm transition hover:bg-primary-700 focus:outline-none focus:ring-2 focus:ring-primary-500 disabled:opacity-50 disabled:cursor-not-allowed dark:bg-primary-500 dark:hover:bg-primary-600"
+            >
               {createExpMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
               {createExpMutation.isPending ? "Saving…" : "Save"}
             </button>
-            <button type="button" onClick={() => setExpFormOpen(false)} className="inline-flex w-full items-center justify-center rounded-lg border border-slate-300 bg-slate-100 px-4 py-2 text-sm font-medium text-slate-700 shadow-sm transition hover:bg-slate-200 hover:border-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-500 dark:border-slate-600 dark:bg-slate-700 dark:text-slate-200 dark:hover:bg-slate-600">Cancel</button>
+            <button
+              type="button"
+              onClick={() => setExpFormOpen(false)}
+              className="inline-flex w-full items-center justify-center rounded-lg border border-slate-300 bg-slate-100 px-4 py-2 text-sm font-medium text-slate-700 shadow-sm transition hover:bg-slate-200 hover:border-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-500 dark:border-slate-600 dark:bg-slate-700 dark:text-slate-200 dark:hover:bg-slate-600"
+            >
+              Cancel
+            </button>
           </div>
         </form>
       </SlideOver>
@@ -4102,12 +4348,12 @@ export function DebtsAndExpensesPage({
             </div>
             <div className="min-h-0 flex-1 overflow-auto">
               <table className="w-full text-lg">
-                <thead className="sticky top-0 bg-slate-100 text-left text-lg font-bold text-slate-700 dark:bg-slate-700 dark:text-slate-200">
+                <thead className="sticky top-0 bg-slate-100 text-left text-lg font-medium text-slate-600 dark:bg-slate-700 dark:text-slate-300">
                   <tr>
-                    <th className="px-6 py-3 text-left">Customer</th>
-                    <th className="px-6 py-3 text-left">Outstanding</th>
-                    <th className="px-6 py-3 text-left">Share</th>
-                    <th className="px-6 py-3 text-left">Action</th>
+                    <th className="px-6 py-[3px] text-left font-medium">Customer</th>
+                    <th className="px-6 py-[3px] text-left font-medium">Outstanding</th>
+                    <th className="px-6 py-[3px] text-left font-medium">Share</th>
+                    <th className="px-6 py-[3px] text-left font-medium">Action</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200 dark:divide-slate-700">
@@ -4116,16 +4362,16 @@ export function DebtsAndExpensesPage({
                       key={normalizeCustomerName(r.customerName)}
                       className="hover:bg-slate-50 dark:hover:bg-slate-700/40"
                     >
-                      <td className="px-6 py-2.5 text-left text-lg font-semibold text-slate-900 dark:text-white">
+                      <td className="px-6 py-[3px] text-left text-lg font-normal text-slate-600 dark:text-slate-400">
                         {r.customerName}
                       </td>
-                      <td className="px-6 py-2.5 text-left text-lg font-semibold tabular-nums text-red-600 dark:text-red-400">
+                      <td className="px-6 py-[3px] text-left text-lg tabular-nums text-red-600 dark:text-red-400">
                         {formatAmount(r.amount)}
                       </td>
-                      <td className="px-6 py-2.5 text-left text-lg font-semibold tabular-nums text-slate-500 dark:text-slate-400">
+                      <td className="px-6 py-[3px] text-left text-lg tabular-nums text-slate-500 dark:text-slate-400">
                         {formatPercent(r.pct, 2)}
                       </td>
-                      <td className="px-6 py-2.5 text-left">
+                      <td className="px-6 py-[3px] text-left">
                         <button
                           type="button"
                           onClick={() => openCustomerSettleForm(r.customerName)}
@@ -4140,16 +4386,16 @@ export function DebtsAndExpensesPage({
                 </tbody>
                 <tfoot className="sticky bottom-0 border-t-2 border-slate-200 bg-white dark:border-slate-600 dark:bg-slate-800">
                   <tr>
-                    <td className="px-6 py-4 text-left text-xl font-bold text-slate-900 dark:text-white">
+                    <td className="px-6 py-[3px] text-left text-base font-medium text-slate-700 dark:text-slate-300">
                       Total pending
                     </td>
-                    <td className="px-6 py-4 text-left text-xl font-bold tabular-nums text-emerald-600 dark:text-emerald-400">
+                    <td className="px-6 py-[3px] text-left text-base font-medium tabular-nums text-emerald-600 dark:text-emerald-400">
                       {formatAmount(debtsByCustomer.total)}
                     </td>
-                    <td className="px-6 py-4 text-left text-lg font-bold tabular-nums text-slate-600 dark:text-slate-300">
+                    <td className="px-6 py-[3px] text-left text-base font-medium tabular-nums text-slate-600 dark:text-slate-400">
                       100%
                     </td>
-                    <td className="px-6 py-4" />
+                    <td className="px-6 py-[3px]" />
                   </tr>
                 </tfoot>
               </table>
@@ -4195,11 +4441,11 @@ export function DebtsAndExpensesPage({
             </div>
             <div className="min-h-0 flex-1 overflow-auto">
               <table className="w-full text-lg">
-                <thead className="sticky top-0 bg-slate-100 text-left text-lg font-bold text-slate-700 dark:bg-slate-700 dark:text-slate-200">
+                <thead className="sticky top-0 bg-slate-100 text-left text-lg font-medium text-slate-600 dark:bg-slate-700 dark:text-slate-300">
                   <tr>
-                    <th className="px-6 py-3 text-left">Category</th>
-                    <th className="px-6 py-3 text-left">Total</th>
-                    <th className="px-6 py-3 text-left">Share</th>
+                    <th className="px-6 py-[3px] text-left font-medium">Category</th>
+                    <th className="px-6 py-[3px] text-left font-medium">Total</th>
+                    <th className="px-6 py-[3px] text-left font-medium">Share</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200 dark:divide-slate-700">
@@ -4208,13 +4454,13 @@ export function DebtsAndExpensesPage({
                       key={r.category}
                       className="hover:bg-slate-50 dark:hover:bg-slate-700/40"
                     >
-                      <td className="px-6 py-2.5 text-left text-lg font-semibold text-slate-900 dark:text-white">
+                      <td className="px-6 py-[3px] text-left text-lg font-normal text-slate-600 dark:text-slate-400">
                         {r.category}
                       </td>
-                      <td className="px-6 py-2.5 text-left text-lg font-semibold tabular-nums text-slate-800 dark:text-slate-100">
+                      <td className="px-6 py-[3px] text-left text-lg font-normal tabular-nums text-slate-600 dark:text-slate-400">
                         {formatAmount(r.amount)}
                       </td>
-                      <td className="px-6 py-2.5 text-left text-lg font-semibold tabular-nums text-slate-500 dark:text-slate-400">
+                      <td className="px-6 py-[3px] text-left text-lg tabular-nums text-slate-500 dark:text-slate-400">
                         {formatPercent(r.pct, 2)}
                       </td>
                     </tr>
@@ -4222,13 +4468,13 @@ export function DebtsAndExpensesPage({
                 </tbody>
                 <tfoot className="sticky bottom-0 border-t-2 border-slate-200 bg-white dark:border-slate-600 dark:bg-slate-800">
                   <tr>
-                    <td className="px-6 py-4 text-left text-xl font-bold text-slate-900 dark:text-white">
+                    <td className="px-6 py-[3px] text-left text-base font-medium text-slate-700 dark:text-slate-300">
                       Total
                     </td>
-                    <td className="px-6 py-4 text-left text-xl font-bold tabular-nums text-emerald-600 dark:text-emerald-400">
+                    <td className="px-6 py-[3px] text-left text-base font-medium tabular-nums text-emerald-600 dark:text-emerald-400">
                       {formatAmount(expensesByCategory.total)}
                     </td>
-                    <td className="px-6 py-4 text-left text-lg font-bold tabular-nums text-slate-600 dark:text-slate-300">
+                    <td className="px-6 py-[3px] text-left text-base font-medium tabular-nums text-slate-600 dark:text-slate-400">
                       100%
                     </td>
                   </tr>

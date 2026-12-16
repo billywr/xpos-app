@@ -91,12 +91,12 @@ export function getUtilityStatus(u: RecurringUtility): {
   if (fromYm && fromYm > todayYm) {
     return {
       label: "UPCOMING",
-      className: "bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-400",
+      className: "bg-primary-50/70 text-primary-600 dark:bg-primary-950/30 dark:text-primary-400",
     };
   }
   return {
     label: "ACTIVE",
-    className: "bg-emerald-100 text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-400",
+    className: "bg-primary-50 text-primary-700 dark:bg-primary-950/40 dark:text-primary-300",
   };
 }
 
@@ -508,7 +508,7 @@ export function UtilitiesTabPanel({
               <thead className="bg-slate-50 dark:bg-slate-700">
                 <tr>
                   {tableCustom.showRowNumbers && (
-                    <TableRowNumberHead className={`${tableRowNoHead} ${tableCustom.densityStyles.th} hidden xl:table-cell`} />
+                    <TableRowNumberHead className={`${tableCustom.densityStyles.th} ${tableRowNoHead} hidden xl:table-cell`} />
                   )}
                   {tableCustom.visibleColumns.map((col) => {
                     const alignCls =
@@ -520,7 +520,7 @@ export function UtilitiesTabPanel({
                     return (
                       <th
                         key={col.key}
-                        className={`${tableCustom.densityStyles.th} ${alignCls} font-semibold text-slate-700 dark:text-slate-300`}
+                        className={`${tableCustom.densityStyles.th} ${alignCls} font-medium text-slate-600 dark:text-slate-300`}
                       >
                         {col.label}
                       </th>
@@ -539,7 +539,7 @@ export function UtilitiesTabPanel({
                   >
                     {tableCustom.showRowNumbers && (
                       <TableRowNumberCell
-                        className={`${tableRowNoCell} ${tableCustom.densityStyles.td} hidden xl:table-cell`}
+                        className={`${tableCustom.densityStyles.td} ${tableRowNoCell} hidden xl:table-cell`}
                         page={page}
                         pageSize={pageSize}
                         indexInPage={idx}
@@ -556,7 +556,7 @@ export function UtilitiesTabPanel({
                       switch (col.key) {
                         case "name":
                           return (
-                            <td key={col.key} className={`${tdBase} font-bold text-slate-900 dark:text-white`}>
+                            <td key={col.key} className={`${tdBase} text-slate-600 dark:text-slate-400`}>
                               <div className="flex items-center gap-2">
                                 <Building2 className="h-4 w-4 text-primary-500 shrink-0" />
                                 <span>{u.name}</span>
@@ -570,13 +570,13 @@ export function UtilitiesTabPanel({
                           );
                         case "amount":
                           return (
-                            <td key={col.key} className={`${tdBase} font-semibold tabular-nums text-slate-700 dark:text-slate-300`}>
+                            <td key={col.key} className={`${tdBase} tabular-nums text-slate-600 dark:text-slate-400`}>
                               {formatAmount(Number(u.amount))}
                             </td>
                           );
                         case "effectiveFrom":
                           return (
-                            <td key={col.key} className={`${tdBase} text-slate-700 dark:text-slate-300`}>
+                            <td key={col.key} className={`${tdBase} text-slate-600 dark:text-slate-400`}>
                               {(() => {
                                 const effectiveDate =
                                   u.effectiveFrom ||
@@ -585,7 +585,7 @@ export function UtilitiesTabPanel({
                                   return <span className="text-slate-400 dark:text-slate-500">—</span>;
                                 }
                                 return (
-                                  <span className="font-medium text-slate-900 dark:text-slate-100">
+                                  <span>
                                     {formatDate(effectiveDate)}
                                   </span>
                                 );
@@ -594,9 +594,9 @@ export function UtilitiesTabPanel({
                           );
                         case "effectiveTo":
                           return (
-                            <td key={col.key} className={`${tdBase} text-slate-700 dark:text-slate-300`}>
+                            <td key={col.key} className={`${tdBase} text-slate-600 dark:text-slate-400`}>
                               {u.effectiveTo ? (
-                                <span className="font-medium text-slate-900 dark:text-slate-100">
+                                <span>
                                   {formatDate(u.effectiveTo)}
                                 </span>
                               ) : (
@@ -629,32 +629,32 @@ export function UtilitiesTabPanel({
                                 <button
                                   type="button"
                                   onClick={() => openEdit(u)}
-                                  className="rounded p-1 text-slate-500 transition hover:bg-slate-100 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-slate-700 dark:hover:text-slate-200"
+                                  className="rounded p-1 text-primary-600 transition hover:bg-primary-50 hover:text-primary-700 sm:p-1.5 dark:text-primary-400 dark:hover:bg-primary-900/30 dark:hover:text-primary-300"
                                   title="Edit utility"
+                                  aria-label="Edit utility"
                                 >
-                                  <Pencil className="h-3.5 w-3.5" />
+                                  <Pencil className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
                                 </button>
                                 <button
                                   type="button"
                                   onClick={() => toggleActiveMutation.mutate({ id: u.id, active: !u.active })}
                                   disabled={toggleActiveMutation.isPending}
                                   className={cn(
-                                    "rounded p-1 transition",
-                                    u.active
-                                      ? "text-emerald-600 hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-950/30"
-                                      : "text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700"
+                                    "rounded p-1 text-primary-600 transition hover:bg-primary-50 sm:p-1.5 dark:text-primary-400 dark:hover:bg-primary-900/30",
+                                    !u.active && "opacity-50"
                                   )}
                                   title={u.active ? "Pause / Deactivate" : "Activate"}
                                 >
-                                  <Power className="h-3.5 w-3.5" />
+                                  <Power className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
                                 </button>
                                 <button
                                   type="button"
                                   onClick={() => setDeletingUtility(u)}
-                                  className="rounded p-1 text-rose-500 transition hover:bg-rose-50 hover:text-rose-700 dark:text-rose-400 dark:hover:bg-rose-950/30"
+                                  className="rounded p-1 text-primary-600 transition hover:bg-red-50 hover:text-red-600 sm:p-1.5 dark:text-primary-400 dark:hover:bg-red-900/30 dark:hover:text-red-400"
                                   title="Delete utility"
+                                  aria-label="Delete utility"
                                 >
-                                  <Trash2 className="h-3.5 w-3.5" />
+                                  <Trash2 className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
                                 </button>
                               </div>
                             </td>
@@ -675,6 +675,8 @@ export function UtilitiesTabPanel({
               <StatChip
                 label="Total Monthly Active"
                 value={`KSH ${formatAmount(summaryData?.monthlyTotalAmount ?? 0)}`}
+                tone="primary"
+                className="stat-chip-surface--primary"
               />
               <StatChip
                 label="Active Bills"

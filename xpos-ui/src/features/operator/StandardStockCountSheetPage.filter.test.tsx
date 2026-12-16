@@ -423,6 +423,13 @@ describe("StandardStockCountSheetPage filter", () => {
     await waitFor(() => {
       expect(screen.getByRole("heading", { name: /record sales from stock count/i })).toBeInTheDocument();
     });
+    const previewDialog = screen.getByRole("dialog");
+    const previewHeaders = within(previewDialog)
+      .getAllByRole("columnheader")
+      .map((th) => th.textContent?.trim());
+    expect(previewHeaders[0]).toBe("No.");
+    const previewRow = within(previewDialog).getByText("Product 1").closest("tr")!;
+    expect(within(previewRow).getAllByRole("cell")[0]).toHaveTextContent("1");
     expect(screen.getByText(/1 of \d+ products/i)).toBeInTheDocument();
     expect(screen.getByText(/Total 200/i)).toBeInTheDocument();
     expect(screen.queryByText(/units/i)).not.toBeInTheDocument();
@@ -710,7 +717,7 @@ describe("StandardStockCountSheetPage save button", () => {
       expect(screen.getByText("Product 1")).toBeInTheDocument();
     });
     expect(screen.queryByRole("button", { name: /save/i })).not.toBeInTheDocument();
-    expect(screen.getByText(/saved:/i)).toBeInTheDocument();
+    expect(screen.getByText(/saved at:/i)).toBeInTheDocument();
   });
 
   it("keeps Save disabled after retyping the saved closing value", async () => {
@@ -2367,8 +2374,11 @@ describe("StandardStockCountSheetPage rapid input & keyboard flow", () => {
     });
 
     const recordSalesBtn = screen.getByRole("button", { name: /record sales/i });
+    expect(recordSalesBtn.className).toContain("bg-primary-600");
+    expect(recordSalesBtn.className).not.toContain("bg-emerald");
     const badge = recordSalesBtn.querySelector("span.rounded-full");
     expect(badge).toHaveTextContent("2");
+    expect(badge?.className).toContain("bg-primary-700");
     expect(recordSalesBtn).toHaveAttribute("aria-label", "Record sales (2 items)");
   });
 
@@ -2627,7 +2637,7 @@ describe("StandardStockCountSheetPage rapid input & keyboard flow", () => {
     expect(screen.queryByRole("button", { name: /record sales/i })).not.toBeInTheDocument();
   });
 
-  it("displays small s badge inline next to sold qty in one level after stock is recorded", async () => {
+  it("styles recorded sold qty with active theme color instead of showing an S badge", async () => {
     const today = localTodayStr();
     vi.mocked(stdApi.fetchStdStockCountSalesPreview).mockResolvedValue({
       date: today,
@@ -2699,19 +2709,175 @@ describe("StandardStockCountSheetPage rapid input & keyboard flow", () => {
       expect(screen.getByText("Unrecorded Item")).toBeInTheDocument();
     });
 
-    // Check Recorded Item row: sold qty is 2.79 and has a small "s" badge with title
+    // Check Recorded Item row: no "S" badge, sold qty itself has active theme styling and title
     const recordedRow = screen.getByText("Recorded Item").closest("tr");
     expect(recordedRow).not.toBeNull();
-    const sBadge = recordedRow?.querySelector("span.rounded-full");
-    expect(sBadge).not.toBeNull();
-    expect(sBadge).toHaveTextContent("S");
-    expect(sBadge).toHaveAttribute("title", "Recorded: 2.79");
+    expect(recordedRow?.querySelector("span.rounded-full")).toBeNull();
+    const recordedQtyEl = within(recordedRow!).getByText("2.79");
+    expect(recordedQtyEl).toHaveAttribute("title", "Recorded: 2.79");
+    expect(recordedQtyEl).toHaveAttribute("data-recorded-status", "full");
+    expect(recordedQtyEl.className).toContain("text-primary-600");
+    expect(recordedQtyEl.className).toContain("dark:text-primary-400");
 
-    // Check Unrecorded Item row: sold qty is 1 and has NO "s" badge
+    // Check Unrecorded Item row: no "S" badge and no recorded styling
     const unrecordedRow = screen.getByText("Unrecorded Item").closest("tr");
     expect(unrecordedRow).not.toBeNull();
-    const noBadge = unrecordedRow?.querySelector("span.rounded-full");
-    expect(noBadge).toBeNull();
+    expect(unrecordedRow?.querySelector("span.rounded-full")).toBeNull();
+    const unrecordedQtyEl = within(unrecordedRow!).getByText("1");
+    expect(unrecordedQtyEl).not.toHaveAttribute("data-recorded-status");
+  });
+
+  it("opens Recorded sales slide-over with item details and subtotals when clicking top total", async () => {
+    const today = localTodayStr();
+    vi.mocked(stdApi.fetchStdStockCountSalesPreview).mockResolvedValue({
+      date: today,
+      branchId: "branch-1",
+      totalQtyToRecord: 1,
+      totalValueToRecord: 50,
+      lines: [
+        {
+          itemId: "item-1",
+          name: "Tusker Lager",
+          impliedSold: 3,
+          alreadyRecorded: 2,
+          qtyToRecord: 1,
+          qtyRecorded: null,
+          unitPrice: 250,
+          lineValue: 250,
+          status: null,
+        },
+        {
+          itemId: "item-2",
+          name: "Unrecorded Soda",
+          impliedSold: 1,
+          alreadyRecorded: 0,
+          qtyToRecord: 1,
+          qtyRecorded: null,
+          unitPrice: 50,
+          lineValue: 50,
+          status: null,
+        },
+      ],
+    });
+    vi.mocked(stdApi.fetchStdStockCountSheet).mockResolvedValue({
+      date: today,
+      outletId: "branch-1",
+      rows: [
+        {
+          itemId: "item-1",
+          sku: "SKU-1",
+          name: "Tusker Lager",
+          openingStock: 10,
+          addedStock: 0,
+          addedTodayStock: 0,
+          sellingPrice: 250,
+          closingStock: 7,
+          lastSavedAt: new Date().toISOString(),
+          firstStockAddedAt: null,
+          comments: null,
+        },
+        {
+          itemId: "item-2",
+          sku: "SKU-2",
+          name: "Unrecorded Soda",
+          openingStock: 5,
+          addedStock: 0,
+          addedTodayStock: 0,
+          sellingPrice: 50,
+          closingStock: 4,
+          lastSavedAt: new Date().toISOString(),
+          firstStockAddedAt: null,
+          comments: null,
+        },
+      ],
+    });
+
+    wrap(<StandardStockCountSheetPage />, "term-1");
+
+    await waitFor(() => {
+      expect(screen.getByText("Tusker Lager")).toBeInTheDocument();
+    });
+
+    // Top total and bottom total should use active theme primary classes instead of hardcoded emerald
+    const topBadges = screen.getAllByTitle(/Total sales amount/i);
+    expect(topBadges[0].className).toContain("bg-primary-50");
+    expect(topBadges[0].className).toContain("dark:bg-primary-950/40");
+    expect(topBadges[0].className).not.toContain("bg-emerald");
+
+    const bottomSalesChip = screen.getByText(/Total sales/i).closest('[role="status"]')!;
+    expect(bottomSalesChip.className).toContain("stat-chip-surface--primary");
+    expect(bottomSalesChip.className).toContain("stat-chip--primary");
+
+    fireEvent.click(topBadges[0]);
+
+    const dialog = await screen.findByRole("dialog", { name: "Recorded sales" });
+    const dialogHeaders = within(dialog)
+      .getAllByRole("columnheader")
+      .map((th) => th.textContent?.trim());
+    expect(dialogHeaders[0]).toBe("No.");
+    expect(within(dialog).getByText("Tusker Lager")).toBeInTheDocument();
+    const recordedItemRow = within(dialog).getByText("Tusker Lager").closest("tr")!;
+    expect(within(recordedItemRow).getAllByRole("cell")[0]).toHaveTextContent("1");
+    expect(within(dialog).getByText("1 unrecorded")).toBeInTheDocument();
+    expect(within(dialog).getByText("500")).toBeInTheDocument();
+    expect(within(dialog).getByText("Total 500")).toBeInTheDocument();
+    expect(within(dialog).queryByText("Unrecorded Soda")).not.toBeInTheDocument();
+  });
+
+  it("shows empty recorded sales message when clicking top total before any sales are recorded", async () => {
+    const today = localTodayStr();
+    vi.mocked(stdApi.fetchStdStockCountSalesPreview).mockResolvedValue({
+      date: today,
+      branchId: "branch-1",
+      totalQtyToRecord: 2,
+      totalValueToRecord: 400,
+      lines: [
+        {
+          itemId: "item-1",
+          name: "Tusker Lager",
+          impliedSold: 2,
+          alreadyRecorded: 0,
+          qtyToRecord: 2,
+          qtyRecorded: null,
+          unitPrice: 200,
+          lineValue: 400,
+          status: null,
+        },
+      ],
+    });
+    vi.mocked(stdApi.fetchStdStockCountSheet).mockResolvedValue({
+      date: today,
+      outletId: "branch-1",
+      rows: [
+        {
+          itemId: "item-1",
+          sku: "SKU-1",
+          name: "Tusker Lager",
+          openingStock: 10,
+          addedStock: 0,
+          addedTodayStock: 0,
+          sellingPrice: 200,
+          closingStock: 8,
+          lastSavedAt: new Date().toISOString(),
+          firstStockAddedAt: null,
+          comments: null,
+        },
+      ],
+    });
+
+    wrap(<StandardStockCountSheetPage />, "term-1");
+
+    await waitFor(() => {
+      expect(screen.getByText("Tusker Lager")).toBeInTheDocument();
+    });
+
+    const topBadges = screen.getAllByTitle(/Total sales amount/i);
+    fireEvent.click(topBadges[0]);
+
+    const dialog = await screen.findByRole("dialog", { name: "Recorded sales" });
+    expect(
+      within(dialog).getByText(`No sales recorded yet for ${today}.`)
+    ).toBeInTheDocument();
   });
 
   describe("recorded sales protection against stale closing auto-sync overwrite", () => {

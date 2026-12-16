@@ -14,6 +14,7 @@ import com.blinc.xpos.modules.auditvault.service.AuditLogService;
 import com.blinc.xpos.modules.auditvault.service.AuditQueryFilter;
 import com.blinc.xpos.modules.auditvault.service.AuditSummary;
 import com.blinc.xpos.modules.organization.domain.Branch;
+import com.blinc.xpos.modules.organization.domain.Org;
 import com.blinc.xpos.modules.organization.domain.StaffUser;
 import com.blinc.xpos.modules.organization.domain.Terminal;
 import com.blinc.xpos.modules.organization.service.BranchService;
@@ -24,6 +25,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -74,7 +76,33 @@ public class AuditLogServiceImpl implements AuditLogService {
       UUID entityId,
       JsonNode beforeJson,
       JsonNode afterJson) {
-    var org = orgService.require(orgId);
+    Org org = orgService.require(orgId);
+    Branch branch = branchId != null ? branchService.require(orgId, branchId) : null;
+    Terminal terminal = terminalId != null ? terminalService.require(orgId, terminalId) : null;
+    StaffUser actor =
+        actorStaffUserId != null ? staffUserService.require(orgId, actorStaffUserId) : null;
+    Instant now = Instant.now(clock);
+    AuditContext ctx = AuditContextHolder.get();
+    AuditLog log =
+        buildAuditLog(
+            org,
+            branch,
+            terminal,
+            actor,
+            ctx,
+            now,
+            new BatchItem(action, entityType, entityId, beforeJson, afterJson));
+    return auditLogRepository.save(log);
+  }
+
+  @Override
+  @Transactional
+  public List<AuditLog> appendBatch(
+      UUID orgId, UUID branchId, UUID terminalId, UUID actorStaffUserId, List<BatchItem> items) {
+    if (items == null || items.isEmpty()) {
+      return List.of();
+    }
+    Org org = orgService.require(orgId);
     Branch branch = branchId != null ? branchService.require(orgId, branchId) : null;
     Terminal terminal = terminalId != null ? terminalService.require(orgId, terminalId) : null;
     StaffUser actor =
@@ -82,8 +110,23 @@ public class AuditLogServiceImpl implements AuditLogService {
     Instant now = Instant.now(clock);
     AuditContext ctx = AuditContextHolder.get();
 
-    JsonNode redactedBefore = auditDiffService.toRedactedJson(beforeJson);
-    JsonNode redactedAfter = auditDiffService.toRedactedJson(afterJson);
+    List<AuditLog> logs = new ArrayList<>(items.size());
+    for (BatchItem item : items) {
+      logs.add(buildAuditLog(org, branch, terminal, actor, ctx, now, item));
+    }
+    return auditLogRepository.saveAll(logs);
+  }
+
+  private AuditLog buildAuditLog(
+      Org org,
+      Branch branch,
+      Terminal terminal,
+      StaffUser actor,
+      AuditContext ctx,
+      Instant now,
+      BatchItem item) {
+    JsonNode redactedBefore = auditDiffService.toRedactedJson(item.beforeJson());
+    JsonNode redactedAfter = auditDiffService.toRedactedJson(item.afterJson());
     List<AuditFieldChange> changes = auditDiffService.computeDiff(redactedBefore, redactedAfter);
 
     AuditLog log = new AuditLog();
@@ -96,10 +139,10 @@ public class AuditLogServiceImpl implements AuditLogService {
     log.setActorIamUserId(ctx != null ? ctx.actorIamUserId() : null);
     log.setActorDisplayName(
         actor != null ? actor.getUsername() : (ctx != null ? ctx.actorDisplayName() : null));
-    log.setAction(action != null ? action : "");
-    log.setModule(inferModule(entityType));
-    log.setEntityType(entityType != null ? entityType : "");
-    log.setEntityId(entityId);
+    log.setAction(item.action() != null ? item.action() : "");
+    log.setModule(inferModule(item.entityType()));
+    log.setEntityType(item.entityType() != null ? item.entityType() : "");
+    log.setEntityId(item.entityId());
     log.setBeforeJson(redactedBefore);
     log.setAfterJson(redactedAfter);
     log.setChangesJson(auditDiffService.toChangesJsonNode(changes));
@@ -112,7 +155,7 @@ public class AuditLogServiceImpl implements AuditLogService {
       log.setRetentionUntil(now.plus(Duration.ofDays(org.getAuditRetentionDays())));
     }
     log.setCreatedAt(now);
-    return auditLogRepository.save(log);
+    return log;
   }
 
   @Override

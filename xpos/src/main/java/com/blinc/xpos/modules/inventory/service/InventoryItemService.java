@@ -24,6 +24,12 @@ public interface InventoryItemService {
   void decrementOnHand(UUID orgId, UUID branchId, UUID itemId, BigDecimal qty);
 
   /**
+   * Batch decrements on-hand qty for multiple items in a branch in bulk. Validates all balances
+   * before persisting updates via {@code saveAll}.
+   */
+  void decrementOnHandBatch(UUID orgId, UUID branchId, Map<UUID, BigDecimal> qtyByItemId);
+
+  /**
    * Decrements on-hand when reversing a GRN line for an inactive (hidden) catalog item. Quantity is
    * subtracted but on-hand never goes below zero, so permanent receipt delete can succeed when
    * stock was already consumed.

@@ -217,6 +217,16 @@ const chartVariants = {
   },
 };
 
+const KPI_CARD_CLASS =
+  "min-w-0 overflow-hidden rounded-xl border border-slate-200/90 border-b-[3px] bg-white shadow-[0_4px_12px_-2px_rgba(0,0,0,0.08),0_2px_4px_-1px_rgba(0,0,0,0.04),inset_0_1px_0_rgba(255,255,255,0.7)] transition-all duration-200 hover:-translate-y-1 hover:shadow-[0_10px_25px_-4px_rgba(0,0,0,0.12),0_4px_10px_-2px_rgba(0,0,0,0.08)] dark:border-slate-700/80 dark:bg-slate-800 dark:shadow-[0_4px_16px_-2px_rgba(0,0,0,0.45),0_2px_6px_-1px_rgba(0,0,0,0.35),inset_0_1px_0_rgba(255,255,255,0.06)] dark:hover:shadow-[0_12px_28px_-4px_rgba(0,0,0,0.55),0_6px_14px_-2px_rgba(0,0,0,0.4)]";
+
+const CHART_TOOLTIP_STYLE = {
+  backgroundColor: "var(--card-bg, #ffffff)",
+  borderColor: "var(--table-border, #e2e8f0)",
+  borderRadius: "0.5rem",
+  color: "inherit",
+} as const;
+
 export function RevenueDashboardPage() {
   const toast = useToast();
   const token = useAppSelector(selectToken);
@@ -600,7 +610,7 @@ export function RevenueDashboardPage() {
       <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-3">
           <h1 className="flex items-center gap-2 text-xl font-bold text-slate-900 sm:text-2xl dark:text-white">
-            <TrendingUp className="h-6 w-6 shrink-0 sm:h-7 sm:w-7 text-emerald-500" />
+            <TrendingUp className="h-6 w-6 shrink-0 sm:h-7 sm:w-7 text-primary-600 dark:text-primary-400" />
             Revenue &amp; P&amp;L
           </h1>
           <button
@@ -781,10 +791,10 @@ export function RevenueDashboardPage() {
             <motion.div
               variants={cardVariants}
               custom={0}
-              className="min-w-0 overflow-hidden rounded-xl border border-slate-200/90 border-b-[3px] border-b-emerald-500 bg-white shadow-[0_4px_12px_-2px_rgba(0,0,0,0.08),0_2px_4px_-1px_rgba(0,0,0,0.04),inset_0_1px_0_rgba(255,255,255,0.7)] transition-all duration-200 hover:-translate-y-1 hover:shadow-[0_10px_25px_-4px_rgba(0,0,0,0.12),0_4px_10px_-2px_rgba(0,0,0,0.08)] dark:border-slate-700/80 dark:border-b-emerald-500 dark:bg-slate-800 dark:shadow-[0_4px_16px_-2px_rgba(0,0,0,0.45),0_2px_6px_-1px_rgba(0,0,0,0.35),inset_0_1px_0_rgba(255,255,255,0.06)] dark:hover:shadow-[0_12px_28px_-4px_rgba(0,0,0,0.55),0_6px_14px_-2px_rgba(0,0,0,0.4)]"
+              className={cn(KPI_CARD_CLASS, "border-b-primary-500 dark:border-b-primary-500")}
             >
               <div className="p-2.5 sm:p-3 xl:p-3.5">
-                <div className="flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400 min-w-0">
+                <div className="flex items-center gap-1.5 text-primary-600 dark:text-primary-400 min-w-0">
                   <DollarSign className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0" />
                   <span className="text-xs xl:text-sm font-semibold truncate">Revenue</span>
                 </div>
@@ -801,7 +811,7 @@ export function RevenueDashboardPage() {
             <motion.div
               variants={cardVariants}
               custom={1}
-              className="min-w-0 overflow-hidden rounded-xl border border-slate-200/90 border-b-[3px] border-b-rose-500 bg-white shadow-[0_4px_12px_-2px_rgba(0,0,0,0.08),0_2px_4px_-1px_rgba(0,0,0,0.04),inset_0_1px_0_rgba(255,255,255,0.7)] transition-all duration-200 hover:-translate-y-1 hover:shadow-[0_10px_25px_-4px_rgba(0,0,0,0.12),0_4px_10px_-2px_rgba(0,0,0,0.08)] dark:border-slate-700/80 dark:border-b-rose-500 dark:bg-slate-800 dark:shadow-[0_4px_16px_-2px_rgba(0,0,0,0.45),0_2px_6px_-1px_rgba(0,0,0,0.35),inset_0_1px_0_rgba(255,255,255,0.06)] dark:hover:shadow-[0_12px_28px_-4px_rgba(0,0,0,0.55),0_6px_14px_-2px_rgba(0,0,0,0.4)]"
+              className={cn(KPI_CARD_CLASS, "border-b-rose-500 dark:border-b-rose-500")}
             >
               <div className="p-2.5 sm:p-3 xl:p-3.5">
                 <div className="flex items-center gap-1.5 text-rose-600 dark:text-rose-400 min-w-0">
@@ -819,15 +829,15 @@ export function RevenueDashboardPage() {
             <motion.div
               variants={cardVariants}
               custom={2}
-              className="min-w-0 overflow-hidden rounded-xl border border-slate-200/90 border-b-[3px] border-b-teal-500 bg-white shadow-[0_4px_12px_-2px_rgba(0,0,0,0.08),0_2px_4px_-1px_rgba(0,0,0,0.04),inset_0_1px_0_rgba(255,255,255,0.7)] transition-all duration-200 hover:-translate-y-1 hover:shadow-[0_10px_25px_-4px_rgba(0,0,0,0.12),0_4px_10px_-2px_rgba(0,0,0,0.08)] dark:border-slate-700/80 dark:border-b-teal-500 dark:bg-slate-800 dark:shadow-[0_4px_16px_-2px_rgba(0,0,0,0.45),0_2px_6px_-1px_rgba(0,0,0,0.35),inset_0_1px_0_rgba(255,255,255,0.06)] dark:hover:shadow-[0_12px_28px_-4px_rgba(0,0,0,0.55),0_6px_14px_-2px_rgba(0,0,0,0.4)]"
+              className={cn(KPI_CARD_CLASS, "border-b-primary-500 dark:border-b-primary-500")}
             >
               <div className="p-2.5 sm:p-3 xl:p-3.5">
                 <div className="flex items-center justify-between gap-1">
-                  <div className="flex items-center gap-1.5 text-teal-600 dark:text-teal-400 min-w-0 truncate">
+                  <div className="flex items-center gap-1.5 text-primary-600 dark:text-primary-400 min-w-0 truncate">
                     <TrendingUp className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0" />
                     <span className="text-xs xl:text-sm font-semibold truncate">Profit</span>
                   </div>
-                  <span className="rounded-full bg-teal-100 px-1.5 py-0.5 text-[10px] sm:text-xs font-semibold text-teal-700 dark:bg-teal-900/50 dark:text-teal-300 shrink-0">
+                  <span className="rounded-full bg-primary-50 px-1.5 py-0.5 text-[10px] sm:text-xs font-semibold text-primary-700 dark:bg-primary-950/40 dark:text-primary-300 shrink-0">
                     {formatPercent(grossMargin, 2)}
                   </span>
                 </div>
@@ -843,7 +853,10 @@ export function RevenueDashboardPage() {
               variants={cardVariants}
               custom={3}
               onClick={() => setShowExpenseModal(true)}
-              className="group relative cursor-pointer min-w-0 overflow-hidden rounded-xl border border-slate-200/90 border-b-[3px] border-b-amber-500 bg-white shadow-[0_4px_12px_-2px_rgba(0,0,0,0.08),0_2px_4px_-1px_rgba(0,0,0,0.04),inset_0_1px_0_rgba(255,255,255,0.7)] transition-all duration-200 hover:-translate-y-1 hover:border-amber-400 hover:shadow-[0_10px_25px_-4px_rgba(0,0,0,0.12),0_4px_10px_-2px_rgba(0,0,0,0.08)] dark:border-slate-700/80 dark:border-b-amber-500 dark:bg-slate-800 dark:shadow-[0_4px_16px_-2px_rgba(0,0,0,0.45),0_2px_6px_-1px_rgba(0,0,0,0.35),inset_0_1px_0_rgba(255,255,255,0.06)] dark:hover:border-amber-400 dark:hover:shadow-[0_12px_28px_-4px_rgba(0,0,0,0.55),0_6px_14px_-2px_rgba(0,0,0,0.4)]"
+              className={cn(
+                KPI_CARD_CLASS,
+                "group relative cursor-pointer border-b-amber-500 hover:border-amber-400 dark:border-b-amber-500 dark:hover:border-amber-400"
+              )}
               title="Click to see breakdown of expenses for this period"
             >
               <div className="p-2.5 sm:p-3 xl:p-3.5">
@@ -878,9 +891,9 @@ export function RevenueDashboardPage() {
               variants={cardVariants}
               custom={4}
               className={cn(
-                "min-w-0 overflow-hidden rounded-xl border border-slate-200/90 border-b-[3px] bg-white shadow-[0_4px_12px_-2px_rgba(0,0,0,0.08),0_2px_4px_-1px_rgba(0,0,0,0.04),inset_0_1px_0_rgba(255,255,255,0.7)] transition-all duration-200 hover:-translate-y-1 hover:shadow-[0_10px_25px_-4px_rgba(0,0,0,0.12),0_4px_10px_-2px_rgba(0,0,0,0.08)] dark:border-slate-700/80 dark:bg-slate-800 dark:shadow-[0_4px_16px_-2px_rgba(0,0,0,0.45),0_2px_6px_-1px_rgba(0,0,0,0.35),inset_0_1px_0_rgba(255,255,255,0.06)] dark:hover:shadow-[0_12px_28px_-4px_rgba(0,0,0,0.55),0_6px_14px_-2px_rgba(0,0,0,0.4)]",
+                KPI_CARD_CLASS,
                 netProfit >= 0
-                  ? "border-b-emerald-500 dark:border-b-emerald-500"
+                  ? "border-b-primary-500 dark:border-b-primary-500"
                   : "border-b-rose-500 dark:border-b-rose-500"
               )}
             >
@@ -890,7 +903,7 @@ export function RevenueDashboardPage() {
                     className={cn(
                       "flex items-center gap-1.5 min-w-0 truncate",
                       netProfit >= 0
-                        ? "text-emerald-600 dark:text-emerald-400"
+                        ? "text-primary-600 dark:text-primary-400"
                         : "text-rose-600 dark:text-rose-400"
                     )}
                   >
@@ -901,7 +914,7 @@ export function RevenueDashboardPage() {
                     className={cn(
                       "rounded-full px-1.5 py-0.5 text-[10px] sm:text-xs font-semibold shrink-0",
                       netProfit >= 0
-                        ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/50 dark:text-emerald-300"
+                        ? "bg-primary-50 text-primary-700 dark:bg-primary-950/40 dark:text-primary-300"
                         : "bg-rose-100 text-rose-700 dark:bg-rose-900/50 dark:text-rose-300"
                     )}
                   >
@@ -935,6 +948,8 @@ export function RevenueDashboardPage() {
                         <XAxis dataKey="date" tick={{ fontSize: 12 }} />
                         <YAxis tick={{ fontSize: 12 }} tickFormatter={(v) => `KSh ${v}`} />
                         <Tooltip
+                          contentStyle={CHART_TOOLTIP_STYLE}
+                          labelStyle={{ color: "var(--accent-text, inherit)", fontWeight: 600 }}
                           formatter={(v: number | undefined) =>
                             [v != null ? formatCurrency(v) : "—", "Revenue"]}
                           labelFormatter={(label) => `Date: ${label}`}
@@ -942,9 +957,9 @@ export function RevenueDashboardPage() {
                         <Line
                           type="monotone"
                           dataKey="revenue"
-                          stroke="rgb(16, 185, 129)"
+                          stroke="var(--accent-500, #0ea5e9)"
                           strokeWidth={2}
-                          dot={{ fill: "rgb(16, 185, 129)", r: 4 }}
+                          dot={{ fill: "var(--accent-500, #0ea5e9)", r: 4 }}
                           activeDot={{ r: 6 }}
                         />
                       </LineChart>
@@ -962,11 +977,13 @@ export function RevenueDashboardPage() {
                         <XAxis dataKey="date" tick={{ fontSize: 12 }} />
                         <YAxis tick={{ fontSize: 12 }} tickFormatter={(v) => `KSh ${v}`} />
                         <Tooltip
+                          contentStyle={CHART_TOOLTIP_STYLE}
+                          labelStyle={{ color: "var(--accent-text, inherit)", fontWeight: 600 }}
                           formatter={(v: number | undefined) =>
                             [v != null ? formatCurrency(v) : "—", "Revenue"]}
                           labelFormatter={(label) => `Date: ${label}`}
                         />
-                        <Bar dataKey="revenue" fill="rgb(16, 185, 129)" radius={[4, 4, 0, 0]} />
+                        <Bar dataKey="revenue" fill="var(--accent-500, #0ea5e9)" radius={[4, 4, 0, 0]} />
                       </BarChart>
                     </ResponsiveContainer>
                   </div>
@@ -1041,7 +1058,7 @@ export function RevenueDashboardPage() {
                 className={cn(
                   "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition",
                   breakdownTab === "ALL"
-                    ? "bg-slate-800 text-white dark:bg-white dark:text-slate-900"
+                    ? "bg-primary-600 text-white shadow-sm dark:bg-primary-500"
                     : "border border-slate-200 bg-slate-100 text-slate-700 hover:bg-slate-200 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
                 )}
               >

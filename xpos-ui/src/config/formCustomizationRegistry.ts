@@ -27,20 +27,12 @@ export const FORM_REGISTRY: Record<string, FormDefinition> = {
     sheetTitle: "Record expenses",
     fields: [
       {
-        key: "recordedOn",
-        defaultLabel: "Recorded on",
-        defaultPlaceholder: "YYYY-MM-DD",
-        required: true,
-        canHide: false,
-        defaultOrder: 1,
-      },
-      {
         key: "amount",
         defaultLabel: "Amount (KSH)",
         defaultPlaceholder: "0.00",
         required: true,
         canHide: false,
-        defaultOrder: 2,
+        defaultOrder: 1,
       },
       {
         key: "category",
@@ -48,7 +40,7 @@ export const FORM_REGISTRY: Record<string, FormDefinition> = {
         defaultPlaceholder: "Type or search…",
         required: true,
         canHide: false,
-        defaultOrder: 3,
+        defaultOrder: 2,
       },
       {
         key: "incurredBy",
@@ -56,7 +48,7 @@ export const FORM_REGISTRY: Record<string, FormDefinition> = {
         defaultPlaceholder: "Type or search person…",
         required: true,
         canHide: false,
-        defaultOrder: 4,
+        defaultOrder: 3,
       },
       {
         key: "description",
@@ -64,6 +56,14 @@ export const FORM_REGISTRY: Record<string, FormDefinition> = {
         defaultPlaceholder: "Optional description…",
         required: false,
         canHide: true,
+        defaultOrder: 4,
+      },
+      {
+        key: "recordedOn",
+        defaultLabel: "Recorded on",
+        defaultPlaceholder: "YYYY-MM-DD",
+        required: true,
+        canHide: false,
         defaultOrder: 5,
       },
       {

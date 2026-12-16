@@ -532,11 +532,11 @@ export function StockCountSessionDetailPage({
                     <td className={tableBodyCellNum}>
                       {formatQty(l.systemQty)}
                     </td>
-                    <td className={`${tableBodyCellNum} font-semibold text-slate-700 dark:text-slate-300`}>
+                    <td className={`${tableBodyCellNum} text-slate-600 dark:text-slate-400`}>
                       {formatQty(l.countedQty)}
                     </td>
                     <td
-                      className={`${tableBodyCellNum} font-semibold ${
+                      className={`${tableBodyCellNum} ${
                         l.varianceQty > 0
                           ? "text-emerald-600 dark:text-emerald-400"
                           : l.varianceQty < 0
@@ -600,7 +600,7 @@ export function StockCountSessionDetailPage({
                                 setEditingLineId(l.id);
                                 setEditingQty(formatQtyInput(l.countedQty));
                               }}
-                              className="rounded p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-700 dark:text-slate-400 dark:hover:bg-slate-700 dark:hover:text-white"
+                              className="rounded p-1.5 text-primary-600 hover:bg-primary-50 hover:text-primary-700 dark:text-primary-400 dark:hover:bg-primary-900/30 dark:hover:text-primary-300"
                               title="Edit"
                               aria-label="Edit"
                             >
@@ -609,7 +609,7 @@ export function StockCountSessionDetailPage({
                             <button
                               type="button"
                               onClick={() => setDeleteConfirmLineId(l.id)}
-                              className="rounded p-1.5 text-slate-500 hover:bg-red-50 hover:text-red-600 dark:text-slate-400 dark:hover:bg-red-950/30 dark:hover:text-red-400"
+                              className="rounded p-1.5 text-primary-600 hover:bg-red-50 hover:text-red-600 dark:text-primary-400 dark:hover:bg-red-900/30 dark:hover:text-red-400"
                               title="Delete"
                               aria-label="Delete"
                             >

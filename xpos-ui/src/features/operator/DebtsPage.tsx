@@ -56,7 +56,7 @@ import {
   Minus,
   Loader2,
   Pencil,
-  XCircle,
+  Trash2,
   Banknote,
   FileDown,
 } from "lucide-react";
@@ -780,7 +780,7 @@ export function DebtsPage() {
                           switch (col.key) {
                             case "customerName":
                               return (
-                                <td key={col.key} className={`${tableStickyFirstCell} ${td} font-semibold text-slate-700 dark:text-slate-300`}>
+                                <td key={col.key} className={`${tableStickyFirstCell} ${td}`}>
                                   {d.customerName}
                                 </td>
                               );
@@ -804,7 +804,7 @@ export function DebtsPage() {
                               );
                             case "outstanding":
                               return (
-                                <td key={col.key} className={`${td} tabular-nums font-semibold text-amber-600 dark:text-amber-400`}>
+                                <td key={col.key} className={`${td} tabular-nums text-amber-600 dark:text-amber-400`}>
                                   {formatAmount(d.outstanding)}
                                 </td>
                               );
@@ -856,7 +856,7 @@ export function DebtsPage() {
                                       <button
                                         type="button"
                                         onClick={() => openSettleForm(d)}
-                                        className="rounded p-1.5 text-emerald-600 hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-900/30"
+                                        className="rounded p-1.5 text-primary-600 hover:bg-primary-50 hover:text-primary-700 dark:text-primary-400 dark:hover:bg-primary-900/30 dark:hover:text-primary-300"
                                         title="Record payment"
                                       >
                                         <Banknote className="h-4 w-4" />
@@ -865,7 +865,7 @@ export function DebtsPage() {
                                         <button
                                           type="button"
                                           onClick={() => openEditForm(d)}
-                                          className="rounded p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-700 dark:text-slate-400 dark:hover:bg-slate-600 dark:hover:text-slate-200"
+                                          className="rounded p-1.5 text-primary-600 hover:bg-primary-50 hover:text-primary-700 dark:text-primary-400 dark:hover:bg-primary-900/30 dark:hover:text-primary-300"
                                           title="Edit customer debt"
                                         >
                                           <Pencil className="h-4 w-4" />
@@ -875,10 +875,10 @@ export function DebtsPage() {
                                         <button
                                           type="button"
                                           onClick={() => setClearDialogDebt(d)}
-                                          className="rounded p-1.5 text-slate-500 hover:bg-red-50 hover:text-red-600 dark:text-slate-400 dark:hover:bg-red-900/30 dark:hover:text-red-400"
-                                          title="Clear debt"
+                                          className="rounded p-1.5 text-primary-600 hover:bg-red-50 hover:text-red-600 dark:text-primary-400 dark:hover:bg-red-900/30 dark:hover:text-red-400"
+                                          title="Clear debt" aria-label="Clear debt"
                                         >
-                                          <XCircle className="h-4 w-4" />
+                                          <Trash2 className="h-4 w-4" />
                                         </button>
                                       )}
                                     </div>
@@ -1142,7 +1142,7 @@ export function DebtsPage() {
                         className="shrink-0 rounded-lg p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600 focus:outline-none focus:ring-2 focus:ring-red-500 dark:hover:bg-red-950/40 dark:hover:text-red-300"
                         aria-label={`Remove ${line.itemName}`}
                       >
-                        <XCircle className="h-4 w-4" />
+                        <Trash2 className="h-4 w-4" />
                       </button>
                     </li>
                   ))}

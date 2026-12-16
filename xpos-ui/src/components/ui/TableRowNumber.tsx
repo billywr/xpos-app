@@ -9,7 +9,7 @@ export function TableRowNumberHead({
   className = tableRowNoHead,
 }: TableRowNumberHeadProps) {
   return (
-    <th scope="col" className={className}>
+    <th scope="col" className={`whitespace-nowrap ${className}`}>
       No.
     </th>
   );

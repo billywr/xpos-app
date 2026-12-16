@@ -4,9 +4,12 @@ import com.blinc.xpos.common.error.BadRequestException;
 import com.blinc.xpos.common.error.NotFoundException;
 import com.blinc.xpos.modules.cash.domain.MiscExpense;
 import com.blinc.xpos.modules.cash.domain.Shift;
+import com.blinc.xpos.modules.cash.dto.MiscExpenseCreateItem;
 import com.blinc.xpos.modules.cash.repository.MiscExpenseRepository;
 import com.blinc.xpos.modules.cash.service.MiscExpenseService;
 import com.blinc.xpos.modules.cash.service.ShiftService;
+import com.blinc.xpos.modules.organization.domain.Branch;
+import com.blinc.xpos.modules.organization.domain.StaffUser;
 import com.blinc.xpos.modules.organization.domain.Terminal;
 import com.blinc.xpos.modules.organization.service.BranchService;
 import com.blinc.xpos.modules.organization.service.StaffUserService;
@@ -14,6 +17,7 @@ import com.blinc.xpos.modules.organization.service.TerminalService;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -64,30 +68,86 @@ public class MiscExpenseServiceImpl implements MiscExpenseService {
       Instant recordedAt) {
     var branch = branchService.require(orgId, branchId);
     var createdBy = staffUserService.require(orgId, createdByStaffUserId);
-
     Instant now = Instant.now(clock);
-    Instant effectiveCreatedAt = now;
-    if (recordedAt != null) {
-      if (recordedAt.isAfter(now)) {
+    return buildAndSaveExpense(
+        branch,
+        createdBy,
+        now,
+        0L,
+        0L,
+        new MiscExpenseCreateItem(
+            amount,
+            category,
+            description,
+            incurredBy,
+            receiptRef,
+            terminalId,
+            shiftId,
+            recordedAt));
+  }
+
+  @Override
+  @Transactional
+  public List<MiscExpense> createBatch(
+      UUID orgId, UUID branchId, UUID createdByStaffUserId, List<MiscExpenseCreateItem> items) {
+    if (items == null || items.isEmpty()) {
+      throw new BadRequestException("EXPENSE_ITEMS_REQUIRED", "At least one expense is required.");
+    }
+    var branch = branchService.require(orgId, branchId);
+    var createdBy = staffUserService.require(orgId, createdByStaffUserId);
+    Instant now = Instant.now(clock);
+    int total = items.size();
+    List<MiscExpense> saved = new ArrayList<>(total);
+    for (int i = 0; i < total; i++) {
+      long forwardOffsetMillis = i;
+      long reverseOffsetMillis = (long) total - 1L - i;
+      saved.add(
+          buildAndSaveExpense(
+              branch, createdBy, now, forwardOffsetMillis, reverseOffsetMillis, items.get(i)));
+    }
+    return saved;
+  }
+
+  private MiscExpense buildAndSaveExpense(
+      Branch branch,
+      StaffUser createdBy,
+      Instant now,
+      long forwardOffsetMillis,
+      long reverseOffsetMillis,
+      MiscExpenseCreateItem item) {
+    UUID orgId = branch.getOrg().getId();
+    UUID branchId = branch.getId();
+    Instant effectiveCreatedAt = now.minusMillis(reverseOffsetMillis);
+    if (item.recordedAt() != null) {
+      if (item.recordedAt().isAfter(now)) {
         throw new BadRequestException(
             "RECORDED_AT_IN_FUTURE", "Date recorded cannot be in the future.");
       }
-      effectiveCreatedAt = recordedAt;
+      Instant candidate = item.recordedAt().plusMillis(forwardOffsetMillis);
+      effectiveCreatedAt =
+          candidate.isAfter(now) ? now.minusMillis(reverseOffsetMillis) : candidate;
     }
 
     MiscExpense expense = new MiscExpense();
     expense.setOrg(branch.getOrg());
     expense.setBranch(branch);
-    expense.setAmount(amount != null ? amount : BigDecimal.ZERO);
-    expense.setCategory(category != null && !category.isBlank() ? category.trim() : "Other");
-    expense.setDescription(description != null ? description.trim() : "");
-    expense.setIncurredBy(incurredBy != null && !incurredBy.isBlank() ? incurredBy.trim() : null);
-    expense.setReceiptRef(receiptRef != null && !receiptRef.isBlank() ? receiptRef.trim() : null);
+    expense.setAmount(item.amount() != null ? item.amount() : BigDecimal.ZERO);
+    expense.setCategory(
+        item.category() != null && !item.category().isBlank() ? item.category().trim() : "Other");
+    expense.setDescription(item.description() != null ? item.description().trim() : "");
+    expense.setIncurredBy(
+        item.incurredBy() != null && !item.incurredBy().isBlank()
+            ? item.incurredBy().trim()
+            : null);
+    expense.setReceiptRef(
+        item.receiptRef() != null && !item.receiptRef().isBlank()
+            ? item.receiptRef().trim()
+            : null);
     expense.setCreatedBy(createdBy);
     expense.setCreatedAt(effectiveCreatedAt);
 
-    if (terminalId != null) {
-      Terminal terminal = terminalService.require(orgId, terminalId);
+    if (item.terminalId() != null) {
+      Terminal terminal = terminalService.require(orgId, item.terminalId());
       if (!terminal.getBranch().getId().equals(branchId)) {
         throw new NotFoundException(
             "TERMINAL_NOT_FOUND", "Terminal does not belong to this branch");
@@ -95,8 +155,8 @@ public class MiscExpenseServiceImpl implements MiscExpenseService {
       expense.setTerminal(terminal);
     }
 
-    if (shiftId != null) {
-      Shift shift = shiftService.require(orgId, shiftId);
+    if (item.shiftId() != null) {
+      Shift shift = shiftService.require(orgId, item.shiftId());
       if (!shift.getBranch().getId().equals(branchId)) {
         throw new NotFoundException("SHIFT_NOT_FOUND", "Shift does not belong to this branch");
       }

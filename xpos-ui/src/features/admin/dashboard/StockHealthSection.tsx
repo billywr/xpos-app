@@ -34,7 +34,7 @@ export function StockHealthSection({
     <div className={DASHBOARD_CARD_STATIC_3D}>
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3 dark:border-slate-700/60">
         <div className="flex items-center gap-2">
-          <div className="rounded-lg bg-emerald-100 p-2 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-400">
+          <div className="rounded-lg bg-primary-50 p-2 text-primary-600 dark:bg-primary-950/40 dark:text-primary-400">
             <Boxes className="h-5 w-5" />
           </div>
           <div>
@@ -58,7 +58,7 @@ export function StockHealthSection({
 
       {isLoading ? (
         <div className="flex h-[200px] w-full items-center justify-center">
-          <div className="h-8 w-8 animate-spin rounded-full border-4 border-slate-200 border-t-emerald-500 dark:border-slate-700" />
+          <div className="h-8 w-8 animate-spin rounded-full border-4 border-slate-200 border-t-primary-500 dark:border-slate-700" />
         </div>
       ) : (
         <div className="mt-4 space-y-4">
@@ -130,13 +130,13 @@ export function StockHealthSection({
             ) : (
               <table className="w-full text-left text-xs">
                 <thead>
-                  <tr className="border-b border-slate-100 text-slate-400 dark:border-slate-700/60 dark:text-slate-400">
-                    <th className="pb-2 font-medium">Item</th>
-                    <th className="pb-2 font-medium">SKU</th>
-                    <th className="pb-2 font-medium">On hand</th>
-                    <th className="pb-2 font-medium">Sold (period)</th>
-                    <th className="pb-2 font-medium">Status</th>
-                    <th className="pb-1.5 font-medium text-left">Action</th>
+                  <tr className="border-b border-slate-100 text-slate-600 dark:border-slate-700/60 dark:text-slate-300">
+                    <th className="py-[3px] font-medium">Item</th>
+                    <th className="py-[3px] font-medium">SKU</th>
+                    <th className="py-[3px] font-medium">On hand</th>
+                    <th className="py-[3px] font-medium">Sold (period)</th>
+                    <th className="py-[3px] font-medium">Status</th>
+                    <th className="py-[3px] font-medium text-left">Action</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-700/40">
@@ -144,13 +144,13 @@ export function StockHealthSection({
                     const isOut = item.onHandQty <= 0;
                     return (
                       <tr key={item.itemId} className="hover:bg-slate-50 dark:hover:bg-slate-700/20">
-                        <td className="py-2.5 font-medium text-slate-800 dark:text-white">
+                        <td className="py-[3px] font-normal text-slate-600 dark:text-slate-400">
                           {item.itemName}
                         </td>
-                        <td className="py-2.5 text-slate-500 dark:text-slate-400 font-mono">
+                        <td className="py-[3px] font-mono font-normal text-slate-500 dark:text-slate-400">
                           {item.sku || "—"}
                         </td>
-                        <td className="py-2.5 font-semibold">
+                        <td className="py-[3px] font-normal">
                           <span
                             className={
                               isOut
@@ -161,10 +161,10 @@ export function StockHealthSection({
                             {formatAmount(item.onHandQty)}
                           </span>
                         </td>
-                        <td className="py-2.5 text-slate-600 dark:text-slate-300">
+                        <td className="py-[3px] font-normal text-slate-600 dark:text-slate-400">
                           {formatAmount(item.soldQty)}
                         </td>
-                        <td className="py-2.5">
+                        <td className="py-[3px]">
                           <span
                             className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium ${
                               isOut
@@ -176,7 +176,7 @@ export function StockHealthSection({
                             {isOut ? "Out of stock" : "Low stock"}
                           </span>
                         </td>
-                        <td className="py-1.5 text-left">
+                        <td className="py-[3px] text-left">
                           <Link
                             to="/admin/inventory"
                             className="font-medium text-primary-600 hover:underline dark:text-primary-400"

@@ -938,7 +938,7 @@ export function ItemsListPage({ initialOrgId, onOrgChange }: ItemsListPageProps 
                   onClick={() =>
                     setCategoryFilterOpen((o) => !o)
                   }
-                  className="absolute right-1 top-1/2 -translate-y-1/2 rounded p-1 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-600"
+                  className="absolute right-1 top-1/2 -translate-y-1/2 rounded p-1 text-primary-600 hover:bg-primary-50 dark:text-primary-400 dark:hover:bg-primary-900/30"
                   aria-label="Toggle category filter"
                 >
                   <ChevronDown

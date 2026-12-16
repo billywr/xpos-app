@@ -29,11 +29,11 @@ export const buttonSizes = {
 
 export const iconButtonVariants = {
   ghost:
-    "rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-700 focus:outline-none focus:ring-2 focus:ring-slate-500 focus:ring-offset-2 disabled:opacity-40 dark:text-slate-400 dark:hover:bg-slate-700 dark:hover:text-white dark:disabled:hover:bg-transparent dark:focus:ring-offset-slate-800",
+    "rounded-lg p-2 text-primary-600 hover:bg-primary-50 hover:text-primary-700 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2 disabled:opacity-40 dark:text-primary-400 dark:hover:bg-primary-900/30 dark:hover:text-primary-300 dark:disabled:hover:bg-transparent dark:focus:ring-offset-slate-800",
   bordered:
-    "rounded-lg border border-slate-300 bg-slate-100 p-1.5 text-slate-700 shadow-sm hover:bg-slate-200 hover:border-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-500 focus:ring-offset-2 disabled:opacity-40 dark:border-slate-600 dark:bg-slate-700 dark:text-slate-200 dark:hover:bg-slate-600 dark:focus:ring-offset-slate-800",
+    "rounded-lg border border-slate-300 bg-slate-100 p-1.5 text-primary-600 shadow-sm hover:bg-primary-50 hover:border-primary-300 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2 disabled:opacity-40 dark:border-slate-600 dark:bg-slate-700 dark:text-primary-400 dark:hover:bg-primary-900/30 dark:focus:ring-offset-slate-800",
   danger:
-    "rounded-lg p-2 text-red-600 hover:bg-red-50 hover:text-red-700 focus:outline-none focus:ring-2 focus:ring-red-500 focus:ring-offset-2 dark:text-red-400 dark:hover:bg-red-900/30 dark:focus:ring-offset-slate-800",
+    "rounded-lg p-2 text-primary-600 hover:bg-red-50 hover:text-red-600 focus:outline-none focus:ring-2 focus:ring-red-500 focus:ring-offset-2 dark:text-primary-400 dark:hover:bg-red-900/30 dark:hover:text-red-400 dark:focus:ring-offset-slate-800",
 } as const;
 
 export const badgeVariants = {
@@ -90,7 +90,7 @@ export const tableHeadRow = "bg-slate-50 dark:bg-slate-700";
 
 /** Debts & Expenses reference scale — use on all datatables except the frozen debts pages. */
 export const tableHeadCell =
-  "px-4 py-1.5 text-left text-lg font-semibold tracking-normal text-slate-700 sm:px-6 sm:py-2 sm:text-xl dark:text-slate-300";
+  "px-4 py-[3px] text-left text-lg font-medium tracking-normal text-slate-600 sm:px-6 sm:text-xl dark:text-slate-300";
 
 /** Uniform row hover — pairs with .xpos-table-row rules in index.css */
 export const tableBodyRow = "xpos-table-row";
@@ -100,39 +100,38 @@ export const tableBodyRowZebra =
   "xpos-table-row-zebra bg-slate-50/60 dark:bg-slate-700/20";
 
 export const tableBodyCell =
-  "px-4 py-1 text-lg text-slate-600 sm:px-6 sm:py-1.5 sm:text-xl dark:text-slate-400";
+  "px-4 py-[3px] text-lg font-normal text-slate-600 sm:px-6 sm:text-xl dark:text-slate-400";
 
 export const tableBodyCellNum =
-  "px-4 py-1 text-left text-lg tabular-nums text-slate-600 sm:px-6 sm:py-1.5 sm:text-xl dark:text-slate-400";
+  "px-4 py-[3px] text-left text-lg font-normal tabular-nums text-slate-600 sm:px-6 sm:text-xl dark:text-slate-400";
 
 /** Debts & Expenses reference — numeric columns are left-aligned with tabular-nums. */
 export const tableBodyCellNumDebts =
-  "px-4 py-1 text-left text-lg tabular-nums text-slate-600 sm:px-6 sm:py-1.5 sm:text-xl dark:text-slate-400";
+  "px-4 py-[3px] text-left text-lg font-normal tabular-nums text-slate-600 sm:px-6 sm:text-xl dark:text-slate-400";
 
 export const tableEmptyCell =
   "px-4 py-8 text-center text-lg text-slate-500 sm:px-6 sm:text-xl dark:text-slate-400";
 
-/** Use on `<col>` in `table-fixed` layouts so the No. column stays narrow. */
-export const tableRowNoCol = "w-[2.25rem]";
+/** Use on `<col>` in `table-fixed` layouts so the No. column fits "No." cleanly. */
+export const tableRowNoCol = "w-14";
 
 /** Inline width for `<col>` — Tailwind width classes are unreliable on col elements. */
 export const tableRowNoColStyle = {
-  width: "2.25rem",
-  minWidth: "2.25rem",
-  maxWidth: "2.25rem",
+  width: "3.5rem",
+  minWidth: "3.5rem",
 } as const;
 
 export const tableRowNoHead =
-  "box-border w-[2.25rem] min-w-[2.25rem] max-w-[2.25rem] px-2 py-1.5 text-left text-lg font-semibold tracking-normal text-slate-700 sm:py-2 sm:text-xl dark:text-slate-300";
+  "box-border w-14 min-w-[3.5rem] whitespace-nowrap px-3 py-[3px] text-left text-lg font-medium tracking-normal text-slate-600 sm:px-4 sm:text-xl dark:text-slate-300";
 
 export const tableRowNoCell =
-  "box-border w-[2.25rem] min-w-[2.25rem] max-w-[2.25rem] px-2 py-1 text-left text-lg tabular-nums text-slate-600 sm:py-1.5 sm:text-xl dark:text-slate-400";
+  "box-border w-14 min-w-[3.5rem] whitespace-nowrap px-3 py-[3px] text-left text-lg font-normal tabular-nums text-slate-600 sm:px-4 sm:text-xl dark:text-slate-400";
 
 export const tableStickyFirstCell =
   "xpos-table-sticky-first sticky left-0 z-10";
 
 export const tableStickyFirstBody =
-  `${tableStickyFirstCell} px-4 py-1 text-lg font-bold text-slate-900 sm:px-6 sm:py-1.5 sm:text-xl dark:text-white`;
+  `${tableStickyFirstCell} px-4 py-[3px] text-lg font-normal text-slate-600 sm:px-6 sm:text-xl dark:text-slate-400`;
 
 export const tableStickyHeadCell =
   "xpos-table-sticky-head sticky left-0 z-20";

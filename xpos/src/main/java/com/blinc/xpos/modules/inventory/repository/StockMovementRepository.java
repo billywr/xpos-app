@@ -135,6 +135,37 @@ public interface StockMovementRepository extends JpaRepository<StockMovement, UU
       @Param("itemId") UUID itemId,
       org.springframework.data.domain.Pageable pageable);
 
+  /**
+   * Batch lookup of the latest active IN unit cost per item in a single PostgreSQL query without
+   * triggering Page count queries.
+   */
+  @Query(
+      value =
+          """
+          SELECT DISTINCT ON (s.item_id) s.item_id, s.unit_cost
+          FROM stock_movement s
+          JOIN item it ON it.id = s.item_id
+          WHERE s.org_id = :orgId
+            AND s.branch_id = :branchId
+            AND s.item_id IN (:itemIds)
+            AND it.active = true
+            AND s.movement_type = 'IN'
+            AND s.unit_cost IS NOT NULL
+            AND (
+              s.source_type <> 'GRN'
+              OR EXISTS (
+                SELECT 1 FROM goods_receipt_note g
+                WHERE g.id = s.source_id AND g.org_id = :orgId AND g.active = true
+              )
+            )
+          ORDER BY s.item_id, s.created_at DESC
+          """,
+      nativeQuery = true)
+  List<Object[]> findLatestInUnitCostsByOrgAndBranchAndItemIds(
+      @Param("orgId") UUID orgId,
+      @Param("branchId") UUID branchId,
+      @Param("itemIds") Collection<UUID> itemIds);
+
   @Query(
       """
       select s from StockMovement s

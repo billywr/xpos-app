@@ -21,7 +21,7 @@ export function TableSearchInput({
 }: TableSearchInputProps) {
   return (
     <div className={`flex items-center gap-2 ${className}`}>
-      <Search className="h-4 w-4 shrink-0 text-slate-400 dark:text-slate-500" />
+      <Search className="h-4 w-4 shrink-0 text-primary-600 dark:text-primary-400" />
       <input
         type="search"
         placeholder={toSentenceCase(placeholder)}

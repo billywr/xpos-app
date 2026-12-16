@@ -1835,7 +1835,7 @@ export function GoodsReceiptPage({
               <table className="w-full table-auto divide-y divide-slate-200 dark:divide-slate-700" style={{ minWidth: "960px" }}>
                 <thead className="bg-slate-50 dark:bg-slate-700">
                   <tr>
-                    <th scope="col" className="w-10 px-3 py-3 text-center">
+                    <th scope="col" className="w-10 px-3 py-[3px] text-center">
                       <input
                         type="checkbox"
                         checked={isAllPageSelected}
@@ -1904,7 +1904,7 @@ export function GoodsReceiptPage({
                               : zebraClass
                           )}
                         >
-                          <td className="w-10 px-3 py-2 text-center align-middle">
+                          <td className="w-10 px-3 py-[3px] text-center align-middle">
                             <input
                               type="checkbox"
                               checked={isSelected}
@@ -2004,7 +2004,7 @@ export function GoodsReceiptPage({
                                     key={col.key}
                                     className={cn(
                                       tableCustom.densityStyles.td,
-                                      "tabular-nums font-bold text-slate-700 dark:text-slate-300",
+                                      "tabular-nums",
                                       alignClass
                                     )}
                                   >
@@ -2032,7 +2032,7 @@ export function GoodsReceiptPage({
                                       <button
                                         type="button"
                                         onClick={() => handleEditLine(grn, line)}
-                                        className="rounded p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-600 dark:hover:text-slate-200"
+                                        className="rounded p-2 text-primary-600 hover:bg-primary-50 hover:text-primary-700 dark:text-primary-400 dark:hover:bg-primary-900/30 dark:hover:text-primary-300"
                                         title="Edit this line"
                                         aria-label={`Edit line ${line.itemName}`}
                                       >
@@ -2043,7 +2043,7 @@ export function GoodsReceiptPage({
                                         onClick={() =>
                                           setConfirmDeleteLine({ grn, line })
                                         }
-                                        className="rounded p-2 text-slate-500 hover:bg-red-100 hover:text-red-700 dark:hover:bg-slate-600 dark:hover:text-red-300"
+                                        className="rounded p-2 text-primary-600 hover:bg-red-50 hover:text-red-600 dark:text-primary-400 dark:hover:bg-red-900/30 dark:hover:text-red-400"
                                         title="Remove this line from receipt"
                                         aria-label={`Remove line ${line.itemName}`}
                                       >

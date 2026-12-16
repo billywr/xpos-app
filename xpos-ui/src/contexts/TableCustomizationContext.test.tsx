@@ -25,18 +25,18 @@ describe("TableCustomizationContext & useTableCustomization", () => {
 
   it("computes correct Tailwind density styles for all 3 density settings", () => {
     const compact = computeDensityStyles("compact");
-    expect(compact.th).toContain("py-1");
-    expect(compact.td).toContain("py-1");
+    expect(compact.th).toContain("py-[2px]");
+    expect(compact.td).toContain("py-[2px]");
     expect(compact.tdNum).toContain("text-left");
 
     const comfortable = computeDensityStyles("comfortable");
-    expect(comfortable.th).toContain("py-1.5");
-    expect(comfortable.td).toContain("py-1");
+    expect(comfortable.th).toContain("py-[3px]");
+    expect(comfortable.td).toContain("py-[3px]");
     expect(comfortable.tdNum).toContain("text-left");
 
     const spacious = computeDensityStyles("spacious");
-    expect(spacious.th).toContain("py-2.5");
-    expect(spacious.td).toContain("py-2");
+    expect(spacious.th).toContain("py-1.5");
+    expect(spacious.td).toContain("py-1.5");
     expect(spacious.tdNum).toContain("text-left");
   });
 

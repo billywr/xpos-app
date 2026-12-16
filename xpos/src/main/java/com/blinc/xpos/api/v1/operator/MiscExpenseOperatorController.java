@@ -1,5 +1,6 @@
 package com.blinc.xpos.api.v1.operator;
 
+import com.blinc.xpos.api.v1.operator.dto.MiscExpenseBatchCreateRequest;
 import com.blinc.xpos.api.v1.operator.dto.MiscExpenseCreateRequest;
 import com.blinc.xpos.api.v1.operator.dto.MiscExpenseListResponse;
 import com.blinc.xpos.api.v1.operator.dto.MiscExpenseResponse;
@@ -7,6 +8,7 @@ import com.blinc.xpos.api.v1.operator.dto.MiscExpenseUpdateRequest;
 import com.blinc.xpos.common.security.CurrentPrincipalResolver;
 import com.blinc.xpos.common.web.paging.PageRequestFactory;
 import com.blinc.xpos.modules.cash.domain.MiscExpense;
+import com.blinc.xpos.modules.cash.dto.MiscExpenseCreateItem;
 import com.blinc.xpos.modules.cash.service.MiscExpenseService;
 import com.blinc.xpos.modules.organization.service.StaffAuthorizationService;
 import jakarta.validation.Valid;
@@ -73,6 +75,34 @@ public class MiscExpenseOperatorController {
             staffUser.getId(),
             request.createdAt());
     return toResponse(expense);
+  }
+
+  @PostMapping("/misc-expenses/batch")
+  @ResponseStatus(HttpStatus.CREATED)
+  public List<MiscExpenseResponse> createBatch(
+      @PathVariable UUID orgId,
+      @PathVariable UUID branchId,
+      @Valid @RequestBody MiscExpenseBatchCreateRequest request) {
+    var staffUser =
+        staffAuthorizationService.requireStaffUserForBranch(
+            orgId, branchId, principalResolver.require().iamUserId());
+    List<MiscExpenseCreateItem> items =
+        request.items().stream()
+            .map(
+                item ->
+                    new MiscExpenseCreateItem(
+                        item.amount(),
+                        item.category(),
+                        item.description(),
+                        item.incurredBy(),
+                        item.receiptRef(),
+                        item.terminalId(),
+                        item.shiftId(),
+                        item.createdAt()))
+            .toList();
+    return miscExpenseService.createBatch(orgId, branchId, staffUser.getId(), items).stream()
+        .map(MiscExpenseOperatorController::toResponse)
+        .toList();
   }
 
   @PatchMapping("/misc-expenses/{expenseId}")

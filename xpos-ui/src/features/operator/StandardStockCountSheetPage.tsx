@@ -448,6 +448,7 @@ export function StandardStockCountSheetPage({
   const [recordPreview, setRecordPreview] = useState<StdStockCountSalesPreviewResponse | null>(
     null
   );
+  const [recordedModalOpen, setRecordedModalOpen] = useState(false);
   const [reconcileModalOpen, setReconcileModalOpen] = useState(false);
   const [saveBeforeRecordOpen, setSaveBeforeRecordOpen] = useState(false);
   const [previewLoading, setPreviewLoading] = useState(false);
@@ -629,8 +630,6 @@ export function StandardStockCountSheetPage({
     return response;
   }, [sheet?.rows, token, orgId, branchId, dateStr, localClosings, localComments, alreadyRecordedByItem]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const refetchPreviewsRef = useRef<() => void>(() => {});
-
   const invalidateAfterSheetSave = useCallback(
     (updatedSheet?: StdStockCountSheetResponse | null) => {
       if (updatedSheet) {
@@ -648,13 +647,12 @@ export function StandardStockCountSheetPage({
 
       void queryClient.invalidateQueries({
         queryKey: ["std-stock-count-sales-preview", token, orgId, branchId, dateStr],
-        refetchType: "all",
+        refetchType: "active",
       });
       void queryClient.invalidateQueries({
         queryKey: ["std-stock-count-reconcile-preview", token, orgId, branchId, dateStr],
-        refetchType: "all",
+        refetchType: "active",
       });
-      refetchPreviewsRef.current();
 
       const inFlight = inFlightSnapshotRef.current;
       if (inFlight) {
@@ -849,9 +847,6 @@ export function StandardStockCountSheetPage({
       void queryClient.invalidateQueries({
         queryKey: ["std-stock-count-sales-preview", token, orgId, branchId, dateStr],
       });
-      void refetchSalesPreview();
-      void refetch();
-      void refetchReconcilePreview();
       setRecordPreview(null);
       if (result.saleIds.length === 0) {
         toast.success("No new sales to record — counts already match recorded sales.", {
@@ -1222,13 +1217,6 @@ export function StandardStockCountSheetPage({
     refetchOnWindowFocus: false,
   });
 
-  useEffect(() => {
-    refetchPreviewsRef.current = () => {
-      void refetchSalesPreview();
-      void refetchReconcilePreview();
-    };
-  }, [refetchSalesPreview, refetchReconcilePreview]);
-
   const hasStaleClosings = useMemo(() => {
     return (sheet?.rows ?? []).some((r) =>
       isStaleSavedClosing(r, alreadyRecordedByItem[r.itemId] ?? 0)
@@ -1289,6 +1277,77 @@ export function StandardStockCountSheetPage({
   );
 
   const [isRefreshingPreview, setIsRefreshingPreview] = useState(false);
+  const [isRefreshingRecorded, setIsRefreshingRecorded] = useState(false);
+
+  const recordedSalesLines = useMemo(() => {
+    return (cachedSalesPreview?.lines ?? [])
+      .filter((line) => (line.alreadyRecorded ?? 0) > 0)
+      .map((line) => ({
+        ...line,
+        recordedSubtotal: roundQty((line.alreadyRecorded ?? 0) * (line.unitPrice ?? 0)),
+      }));
+  }, [cachedSalesPreview?.lines]);
+
+  const recordedSalesTotals = useMemo(() => {
+    return recordedSalesLines.reduce(
+      (acc, line) => ({
+        qty: roundQty(acc.qty + (line.alreadyRecorded ?? 0)),
+        amount: roundQty(acc.amount + line.recordedSubtotal),
+      }),
+      { qty: 0, amount: 0 }
+    );
+  }, [recordedSalesLines]);
+
+  function handleOpenRecordedSales() {
+    setRecordedModalOpen(true);
+    if (canEdit) {
+      void refetchSalesPreview();
+    }
+  }
+
+  async function handleRefreshRecorded() {
+    if (!canEdit) return;
+    setIsRefreshingRecorded(true);
+    try {
+      await refetchSalesPreview();
+      toast.success("Recorded sales refreshed");
+    } catch (err) {
+      toast.error(getApiErrorMessage(err), {
+        detail: getApiErrorRequestId(err)
+          ? `Reference: ${getApiErrorRequestId(err)}`
+          : undefined,
+      });
+    } finally {
+      setIsRefreshingRecorded(false);
+    }
+  }
+
+  function renderTopTotalButton(variant: "mobile" | "desktop") {
+    if (isSyncingOrAdjusting || overallTotals.amount <= 0) return null;
+    const isMobile = variant === "mobile";
+    return (
+      <button
+        type="button"
+        onClick={handleOpenRecordedSales}
+        className={cn(
+          "shrink-0 items-center rounded-lg border border-primary-300 bg-primary-50 text-xs font-semibold text-primary-800 transition hover:bg-primary-100 focus:outline-none focus:ring-2 focus:ring-primary-500 dark:border-primary-500/40 dark:bg-primary-950/40 dark:text-primary-300 dark:hover:brightness-110",
+          isMobile ? "flex xl:hidden px-2 py-1" : "hidden xl:flex px-2.5 py-1.5"
+        )}
+        title="Total sales amount"
+        aria-label={`View recorded sales (${formatCurrency(overallTotals.amount)})`}
+      >
+        <span
+          className={cn(
+            "text-[11px] font-medium text-primary-600 dark:text-primary-400 mr-1",
+            isMobile && "hidden xs:inline"
+          )}
+        >
+          Tot:
+        </span>
+        <span>{formatCurrency(overallTotals.amount)}</span>
+      </button>
+    );
+  }
 
   async function openRecordPreview() {
     setPreviewLoading(true);
@@ -1575,17 +1634,7 @@ export function StandardStockCountSheetPage({
               />
             </div>
             {/* Total Sales pill for small/smaller screens (< xl) */}
-            {!isSyncingOrAdjusting && overallTotals.amount > 0 ? (
-              <div
-                className="flex xl:hidden shrink-0 items-center rounded-lg border border-emerald-200 bg-emerald-50 px-2 py-1 text-xs font-semibold text-emerald-800 dark:border-emerald-800/60 dark:bg-emerald-950/40 dark:text-emerald-300"
-                title="Total sales amount"
-              >
-                <span className="hidden xs:inline text-[11px] font-medium text-emerald-600 dark:text-emerald-400 mr-1">
-                  Tot:
-                </span>
-                <span>{formatCurrency(overallTotals.amount)}</span>
-              </div>
-            ) : null}
+            {renderTopTotalButton("mobile")}
             {isSyncingStock ? (
               <span
                 data-testid="stock-syncing-indicator"
@@ -1602,7 +1651,7 @@ export function StandardStockCountSheetPage({
               </span>
             ) : latestSavedAt ? (
               <span className="hidden shrink-0 text-xs text-slate-500 xl:inline dark:text-slate-400">
-                Last saved: {formatDateTime(latestSavedAt)}
+                Saved at: {formatDateTime(latestSavedAt)}
               </span>
             ) : null}
           </div>
@@ -1612,17 +1661,7 @@ export function StandardStockCountSheetPage({
 
         <div className="flex shrink-0 items-center gap-1 sm:gap-2">
           {/* Desktop total sales badge before date filter */}
-          {!isSyncingOrAdjusting && overallTotals.amount > 0 ? (
-            <div
-              className="hidden xl:flex shrink-0 items-center rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-emerald-800 dark:border-emerald-800/60 dark:bg-emerald-950/40 dark:text-emerald-300"
-              title="Total sales amount"
-            >
-              <span className="mr-1 text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
-                Tot:
-              </span>
-              <span>{formatCurrency(overallTotals.amount)}</span>
-            </div>
-          ) : null}
+          {renderTopTotalButton("desktop")}
 
           {/* Desktop date navigation */}
           <div className="hidden xl:flex items-center gap-1.5 sm:gap-2">
@@ -1739,7 +1778,7 @@ export function StandardStockCountSheetPage({
           {/* Record sales button - visible only when sales to record exist */}
           {showRecordSales && !isSyncingOrAdjusting && (
             <Button
-              variant="success"
+              variant="primary"
               size="sm"
               onClick={() => void handleRecordSalesClick()}
               title={`Record sales from Sold column (${effectiveUniqueItemsToRecord} item${effectiveUniqueItemsToRecord === 1 ? "" : "s"})`}
@@ -1749,7 +1788,7 @@ export function StandardStockCountSheetPage({
             >
               <ShoppingBag className="h-4 w-4" />
               <span className="hidden xl:inline">Record sales</span>
-              <span className="ml-1.5 rounded-full bg-emerald-700 px-1.5 py-0.5 text-xs text-white">
+              <span className="ml-1.5 rounded-full bg-primary-700 px-1.5 py-0.5 text-xs text-white">
                 {effectiveUniqueItemsToRecord}
               </span>
             </Button>
@@ -1811,42 +1850,42 @@ export function StandardStockCountSheetPage({
               <thead className="sticky top-0 z-10 bg-slate-50 dark:bg-slate-700">
                 <tr>
                   {tableCustom.showRowNumbers && (
-                    <TableRowNumberHead className={`w-[2rem] min-w-[2rem] px-0.5 py-1.5 text-center text-xs font-semibold text-slate-700 sm:py-3 sm:text-base dark:text-slate-300 ${tableCustom.densityStyles.th}`} />
+                    <TableRowNumberHead className={`${tableCustom.densityStyles.th} w-12 min-w-[3rem] whitespace-nowrap px-2 !py-[3px] text-center text-xs font-medium text-slate-600 sm:px-3 sm:text-base dark:text-slate-300`} />
                   )}
                   {tableCustom.visibleColumns.map((col) => {
-                    let colClass = `${tableHeadCell} ${tableCustom.densityStyles.th}`;
+                    let colClass = `${tableHeadCell} ${tableCustom.densityStyles.th} !py-[3px]`;
                     let colTitle = "";
                     switch (col.key) {
                       case "item":
-                        colClass = `${tableStickyHeadCell} ${tableHeadCell} max-w-[110px] px-2 py-1.5 text-xs sm:max-w-none sm:px-4 sm:py-3 sm:text-lg ${tableCustom.densityStyles.th}`;
+                        colClass = `${tableStickyHeadCell} ${tableHeadCell} max-w-[110px] px-2 text-xs sm:max-w-none sm:px-4 sm:text-lg ${tableCustom.densityStyles.th} !py-[3px]`;
                         colTitle = "Product name";
                         break;
                       case "open":
-                        colClass = `${tableHeadCell} hidden xl:table-cell ${tableCustom.densityStyles.th}`;
+                        colClass = `${tableHeadCell} hidden xl:table-cell ${tableCustom.densityStyles.th} !py-[3px]`;
                         colTitle = "Latest saved closing before this date (from your last stock count save)";
                         break;
                       case "added":
-                        colClass = `${tableHeadCell} hidden xl:table-cell ${tableCustom.densityStyles.th}`;
+                        colClass = `${tableHeadCell} hidden xl:table-cell ${tableCustom.densityStyles.th} !py-[3px]`;
                         colTitle = "GRN receipts since your last saved count through this date";
                         break;
                       case "total":
-                        colClass = `${tableHeadCell} px-1.5 py-1.5 text-xs sm:px-4 sm:py-3 sm:text-lg ${tableCustom.densityStyles.th}`;
+                        colClass = `${tableHeadCell} px-1.5 text-xs sm:px-4 sm:text-lg ${tableCustom.densityStyles.th} !py-[3px]`;
                         colTitle = "Opening + Added + stock-take adds; equals System when counts align with the ledger";
                         break;
                       case "close":
-                        colClass = `${tableHeadCell} px-1.5 py-1.5 text-xs sm:px-4 sm:py-3 sm:text-lg ${tableCustom.densityStyles.th}`;
+                        colClass = `${tableHeadCell} px-1.5 text-xs sm:px-4 sm:text-lg ${tableCustom.densityStyles.th} !py-[3px]`;
                         colTitle = "Physical count at end of day";
                         break;
                       case "sold":
-                        colClass = `${tableHeadCell} px-1.5 py-1.5 text-xs sm:px-4 sm:py-3 sm:text-lg ${tableCustom.densityStyles.th}`;
+                        colClass = `${tableHeadCell} px-1.5 text-xs sm:px-4 sm:text-lg ${tableCustom.densityStyles.th} !py-[3px]`;
                         colTitle = "Total Stock − Closing (units sold)";
                         break;
                       case "price":
-                        colClass = `${tableHeadCell} hidden xl:table-cell ${tableCustom.densityStyles.th}`;
+                        colClass = `${tableHeadCell} hidden xl:table-cell ${tableCustom.densityStyles.th} !py-[3px]`;
                         colTitle = "Selling price per unit from price list";
                         break;
                       case "amount":
-                        colClass = `${tableHeadCell} px-1.5 py-1.5 text-xs sm:px-4 sm:py-3 sm:text-lg ${tableCustom.densityStyles.th}`;
+                        colClass = `${tableHeadCell} px-1.5 text-xs sm:px-4 sm:text-lg ${tableCustom.densityStyles.th} !py-[3px]`;
                         colTitle = "Units Sold × Selling Price (revenue value)";
                         break;
                     }
@@ -1896,7 +1935,7 @@ export function StandardStockCountSheetPage({
                         page={page}
                         pageSize={pageSize}
                         indexInPage={index}
-                        className={`w-[2rem] min-w-[2rem] px-0.5 py-1.5 text-center text-xs tabular-nums text-slate-600 sm:py-2.5 sm:text-base dark:text-slate-400 ${tableCustom.densityStyles.td}`}
+                        className={`${tableCustom.densityStyles.td} w-12 min-w-[3rem] whitespace-nowrap px-2 !py-[3px] text-center text-xs tabular-nums text-slate-600 sm:px-3 sm:text-base dark:text-slate-400`}
                       />
                     )}
                     {tableCustom.visibleColumns.map((col) => {
@@ -1912,7 +1951,7 @@ export function StandardStockCountSheetPage({
                           return (
                             <td
                               key={col.key}
-                              className={`${tableStickyFirstBody} max-w-[110px] truncate px-2 py-1.5 text-xs sm:max-w-none sm:px-4 sm:py-2.5 sm:text-lg ${tableCustom.densityStyles.td}`}
+                              className={`${tableStickyFirstBody} max-w-[110px] truncate px-2 text-xs sm:max-w-none sm:px-4 sm:text-lg ${tableCustom.densityStyles.td} !py-[3px]`}
                             >
                               {r.name || "—"}
                             </td>
@@ -1921,7 +1960,7 @@ export function StandardStockCountSheetPage({
                           return (
                             <td
                               key={col.key}
-                              className={`${tableBodyCellNumDebts} hidden xl:table-cell ${tableCustom.densityStyles.td} ${alignClass}`}
+                              className={`${tableBodyCellNumDebts} hidden xl:table-cell ${tableCustom.densityStyles.td} !py-[3px] ${alignClass}`}
                             >
                               {formatQty(r.openingStock)}
                             </td>
@@ -1930,7 +1969,7 @@ export function StandardStockCountSheetPage({
                           return (
                             <td
                               key={col.key}
-                              className={`${tableBodyCellNumDebts} hidden xl:table-cell ${tableCustom.densityStyles.td} ${alignClass}`}
+                              className={`${tableBodyCellNumDebts} hidden xl:table-cell ${tableCustom.densityStyles.td} !py-[3px] ${alignClass}`}
                             >
                               {formatQty(r.addedStock)}
                             </td>
@@ -1939,7 +1978,7 @@ export function StandardStockCountSheetPage({
                           return (
                             <td
                               key={col.key}
-                              className={`px-1.5 py-1.5 ${alignClass} text-xs tabular-nums text-slate-600 sm:px-4 sm:py-2.5 sm:text-lg dark:text-slate-400 ${tableCustom.densityStyles.td}`}
+                              className={`px-1.5 ${alignClass} text-xs tabular-nums text-slate-600 sm:px-4 sm:text-lg dark:text-slate-400 ${tableCustom.densityStyles.td} !py-[3px]`}
                             >
                               {formatQty(r.totalStock)}
                             </td>
@@ -1948,7 +1987,7 @@ export function StandardStockCountSheetPage({
                           return (
                             <td
                               key={col.key}
-                              className={`${canEdit ? `px-1.5 py-1.5 ${alignClass} text-xs sm:px-4 sm:py-2.5 sm:text-lg` : tableBodyCellNumDebts} ${tableCustom.densityStyles.td}`}
+                              className={`${canEdit ? `px-1.5 ${alignClass} text-xs sm:px-4 sm:text-lg` : tableBodyCellNumDebts} ${tableCustom.densityStyles.td} !py-[3px]`}
                             >
                               {canEdit ? (
                                 <div
@@ -2010,13 +2049,13 @@ export function StandardStockCountSheetPage({
                                         }
                                       }
                                     }}
-                                    className={`w-14 rounded border px-1 py-0.5 ${alignClass} text-xs font-semibold tabular-nums focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500 sm:w-24 sm:px-2 sm:py-1 sm:text-xl ${
+                                    className={`w-14 rounded border px-1 py-0.5 leading-tight ${alignClass} text-xs font-normal tabular-nums focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500 sm:w-24 sm:px-2 sm:py-0.5 sm:text-xl ${
                                       r.closingError
                                         ? "border-red-500 bg-red-50 dark:border-red-600 dark:bg-red-950/20"
                                         : r.closingStale
                                           ? "border-amber-400 bg-amber-50 dark:border-amber-500 dark:bg-amber-950/20"
                                           : "border-slate-300 bg-white dark:border-slate-600 dark:bg-slate-800"
-                                    } text-slate-900 dark:text-white`}
+                                    } text-slate-700 dark:text-slate-300`}
                                   />
                                   {r.closingError && (
                                     <span className="mt-0.5 text-xs text-red-600 dark:text-red-400">
@@ -2046,54 +2085,51 @@ export function StandardStockCountSheetPage({
                               )}
                             </td>
                           );
-                        case "sold":
+                        case "sold": {
+                          const already = alreadyRecordedByItem[r.itemId] ?? 0;
+                          const hasRecorded = already > 0;
+                          const toRecord = hasRecorded
+                            ? Math.max(0, roundQty((r.unitsSold ?? 0) - already))
+                            : 0;
+                          const isFullyRecorded = hasRecorded && toRecord <= 0;
                           return (
                             <td
                               key={col.key}
-                              className={`px-1.5 py-1.5 ${alignClass} text-xs tabular-nums text-slate-600 sm:px-4 sm:py-2.5 sm:text-lg dark:text-slate-400 ${tableCustom.densityStyles.td}`}
+                              className={`px-1.5 ${alignClass} text-xs tabular-nums text-slate-600 sm:px-4 sm:text-lg dark:text-slate-400 ${tableCustom.densityStyles.td} !py-[3px]`}
                             >
-                              <div
+                              <span
+                                data-recorded-status={
+                                  !hasRecorded
+                                    ? undefined
+                                    : isFullyRecorded
+                                    ? "full"
+                                    : "partial"
+                                }
                                 className={cn(
-                                  "flex items-center gap-1 sm:gap-1.5",
-                                  col.align === "right"
-                                    ? "justify-end"
-                                    : col.align === "center"
-                                    ? "justify-center"
-                                    : "justify-start"
+                                  hasRecorded &&
+                                    "font-normal text-primary-600 dark:text-primary-400",
+                                  hasRecorded &&
+                                    !isFullyRecorded &&
+                                    "underline decoration-dotted underline-offset-4"
                                 )}
+                                title={
+                                  !hasRecorded
+                                    ? undefined
+                                    : isFullyRecorded
+                                    ? `Recorded: ${formatQty(already)}`
+                                    : `${formatQty(already)} recorded · ${formatQty(toRecord)} new`
+                                }
                               >
-                                <span>{formatQty(r.unitsSold)}</span>
-                                {(() => {
-                                  const already = alreadyRecordedByItem[r.itemId] ?? 0;
-                                  if (already <= 0) return null;
-                                  const toRecord = Math.max(0, roundQty((r.unitsSold ?? 0) - already));
-                                  const isFullyRecorded = toRecord <= 0;
-                                  return (
-                                    <span
-                                      className={cn(
-                                        "inline-flex h-5 w-5 sm:h-6 sm:w-6 items-center justify-center rounded-full text-xs sm:text-sm font-bold leading-none shrink-0",
-                                        isFullyRecorded
-                                          ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300"
-                                          : "bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300"
-                                      )}
-                                      title={
-                                        isFullyRecorded
-                                          ? `Recorded: ${formatQty(already)}`
-                                          : `${formatQty(already)} recorded · ${formatQty(toRecord)} new`
-                                      }
-                                    >
-                                      S
-                                    </span>
-                                  );
-                                })()}
-                              </div>
+                                {formatQty(r.unitsSold)}
+                              </span>
                             </td>
                           );
+                        }
                         case "price":
                           return (
                             <td
                               key={col.key}
-                              className={`${tableBodyCellNumDebts} hidden xl:table-cell ${tableCustom.densityStyles.td} ${alignClass}`}
+                              className={`${tableBodyCellNumDebts} hidden xl:table-cell ${tableCustom.densityStyles.td} !py-[3px] ${alignClass}`}
                             >
                               {formatAmount(r.sellingPrice)}
                             </td>
@@ -2102,7 +2138,7 @@ export function StandardStockCountSheetPage({
                           return (
                             <td
                               key={col.key}
-                              className={`px-1.5 py-1.5 ${alignClass} text-xs tabular-nums font-bold text-slate-700 sm:px-4 sm:py-2.5 sm:text-lg dark:text-slate-300 ${tableCustom.densityStyles.td}`}
+                              className={`px-1.5 ${alignClass} text-xs tabular-nums text-slate-600 sm:px-4 sm:text-lg dark:text-slate-400 ${tableCustom.densityStyles.td} !py-[3px]`}
                             >
                               {formatAmount(r.amount)}
                             </td>
@@ -2202,7 +2238,8 @@ export function StandardStockCountSheetPage({
                 <StatChip
                   label="Total Sales"
                   value={formatCurrency(totals.amount)}
-                  tone="sales"
+                  tone="primary"
+                  className="stat-chip-surface--primary"
                 />
               )}
             </div>
@@ -2298,16 +2335,16 @@ export function StandardStockCountSheetPage({
               <table className="min-w-full divide-y divide-slate-200 dark:divide-slate-600">
                 <thead className="sticky top-0 z-10 bg-slate-50 dark:bg-slate-700">
                   <tr>
-                    <th className="px-3 py-1 text-left text-xs font-semibold text-slate-600 dark:text-slate-300">
+                    <th className="px-3 py-[3px] text-left text-xs font-medium text-slate-600 dark:text-slate-300">
                       Item
                     </th>
-                    <th className="px-3 py-1 text-left text-xs font-semibold text-slate-600 dark:text-slate-300">
+                    <th className="px-3 py-[3px] text-left text-xs font-medium text-slate-600 dark:text-slate-300">
                       On hand (now)
                     </th>
-                    <th className="px-3 py-1 text-left text-xs font-semibold text-slate-600 dark:text-slate-300">
+                    <th className="px-3 py-[3px] text-left text-xs font-medium text-slate-600 dark:text-slate-300">
                       Reconcile to (closing)
                     </th>
-                    <th className="px-3 py-1 text-left text-xs font-semibold text-slate-600 dark:text-slate-300">
+                    <th className="px-3 py-[3px] text-left text-xs font-medium text-slate-600 dark:text-slate-300">
                       Adjustment
                     </th>
                   </tr>
@@ -2315,17 +2352,17 @@ export function StandardStockCountSheetPage({
                 <tbody className="divide-y divide-slate-200 dark:divide-slate-600">
                   {cachedReconcilePreview.lines.map((line) => (
                     <tr key={line.itemId}>
-                      <td className="px-3 py-1 text-sm text-slate-900 dark:text-white">
+                      <td className="px-3 py-[3px] text-sm font-normal text-slate-600 dark:text-slate-400">
                         {line.name}
                       </td>
-                      <td className="px-3 py-1 text-left text-sm tabular-nums text-slate-700 dark:text-slate-300">
+                      <td className="px-3 py-[3px] text-left text-sm font-normal tabular-nums text-slate-600 dark:text-slate-400">
                         {formatQty(line.onHandQty)}
                       </td>
-                      <td className="px-3 py-1 text-left text-sm tabular-nums font-semibold text-emerald-700 dark:text-emerald-400">
+                      <td className="px-3 py-[3px] text-left text-sm font-normal tabular-nums text-emerald-700 dark:text-emerald-400">
                         {formatQty(line.closingStock)}
                       </td>
                       <td
-                        className={`px-3 py-1 text-left text-sm tabular-nums font-semibold ${
+                        className={`px-3 py-[3px] text-left text-sm font-normal tabular-nums ${
                           line.variance > 0
                             ? "text-emerald-700 dark:text-emerald-400"
                             : "text-red-700 dark:text-red-400"
@@ -2407,27 +2444,34 @@ export function StandardStockCountSheetPage({
                 <table className="min-w-full divide-y divide-slate-200 dark:divide-slate-600">
                   <thead className="bg-slate-50 dark:bg-slate-700">
                     <tr>
-                      <th className="px-3 py-1 text-left text-xs font-semibold text-slate-600 dark:text-slate-300">
+                      <TableRowNumberHead className="w-10 px-3 py-[3px] text-left text-xs font-medium text-slate-600 dark:text-slate-300" />
+                      <th className="px-3 py-[3px] text-left text-xs font-medium text-slate-600 dark:text-slate-300">
                         Item
                       </th>
-                      <th className="px-3 py-1 text-left text-xs font-semibold text-slate-600 dark:text-slate-300">
+                      <th className="px-3 py-[3px] text-left text-xs font-medium text-slate-600 dark:text-slate-300">
                         Implied
                       </th>
-                      <th className="px-3 py-1 text-left text-xs font-semibold text-slate-600 dark:text-slate-300">
+                      <th className="px-3 py-[3px] text-left text-xs font-medium text-slate-600 dark:text-slate-300">
                         Recorded
                       </th>
-                      <th className="px-3 py-1 text-left text-xs font-semibold text-slate-600 dark:text-slate-300">
+                      <th className="px-3 py-[3px] text-left text-xs font-medium text-slate-600 dark:text-slate-300">
                         To record
                       </th>
-                      <th className="px-3 py-1 text-left text-xs font-semibold text-slate-600 dark:text-slate-300">
+                      <th className="px-3 py-[3px] text-left text-xs font-medium text-slate-600 dark:text-slate-300">
                         Amt
                       </th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-200 dark:divide-slate-600">
-                    {recordablePreviewLines.map((line) => (
+                    {recordablePreviewLines.map((line, index) => (
                       <tr key={line.itemId}>
-                        <td className="px-3 py-1 text-sm text-slate-900 dark:text-white">
+                        <TableRowNumberCell
+                          page={0}
+                          pageSize={recordablePreviewLines.length}
+                          indexInPage={index}
+                          className="px-3 py-[3px] text-left text-sm tabular-nums text-slate-500 dark:text-slate-400"
+                        />
+                        <td className="px-3 py-[3px] text-sm font-normal text-slate-600 dark:text-slate-400">
                           {line.name}
                           {line.status === "WARNING_OVER_RECORDED" && (
                             <span className="mt-0.5 block text-xs text-amber-600 dark:text-amber-400">
@@ -2435,16 +2479,16 @@ export function StandardStockCountSheetPage({
                             </span>
                           )}
                         </td>
-                        <td className="px-3 py-1 text-left text-sm tabular-nums text-slate-700 dark:text-slate-300">
+                        <td className="px-3 py-[3px] text-left text-sm font-normal tabular-nums text-slate-600 dark:text-slate-400">
                           {formatQty(line.impliedSold)}
                         </td>
-                        <td className="px-3 py-1 text-left text-sm tabular-nums text-slate-700 dark:text-slate-300">
+                        <td className="px-3 py-[3px] text-left text-sm font-normal tabular-nums text-slate-600 dark:text-slate-400">
                           {formatQty(line.alreadyRecorded)}
                         </td>
-                        <td className="px-3 py-1 text-left text-sm tabular-nums font-semibold text-emerald-700 dark:text-emerald-400">
+                        <td className="px-3 py-[3px] text-left text-sm font-normal tabular-nums text-emerald-700 dark:text-emerald-400">
                           {formatQty(line.qtyToRecord)}
                         </td>
-                        <td className="px-3 py-1 text-left text-sm tabular-nums text-slate-700 dark:text-slate-300">
+                        <td className="px-3 py-[3px] text-left text-sm tabular-nums text-slate-600 dark:text-slate-400">
                           {formatAmount(line.lineValue)}
                         </td>
                       </tr>
@@ -2486,6 +2530,140 @@ export function StandardStockCountSheetPage({
             </div>
           </div>
         )}
+      </SlideOver>
+
+      <SlideOver
+        open={recordedModalOpen}
+        onClose={() => setRecordedModalOpen(false)}
+        title="Recorded sales"
+        headerAction={
+          canEdit ? (
+            <IconButton
+              variant="bordered"
+              onClick={() => void handleRefreshRecorded()}
+              disabled={isRefreshingRecorded || salesPreviewLoading}
+              title="Refresh recorded sales"
+              aria-label="Refresh recorded sales"
+            >
+              <RotateCw
+                className={cn(
+                  "h-4 w-4",
+                  (isRefreshingRecorded || salesPreviewLoading) && "animate-spin"
+                )}
+              />
+            </IconButton>
+          ) : undefined
+        }
+      >
+        <div className="flex flex-col gap-4">
+          {!canEdit ? (
+            <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200">
+              Recorded sales breakdown is only available for dates within the past 14 days.
+            </p>
+          ) : salesPreviewLoading && !cachedSalesPreview ? (
+            <div className="flex items-center justify-center gap-2 py-8 text-sm text-slate-500 dark:text-slate-400">
+              <Loader2 className="h-4 w-4 animate-spin text-primary-600 dark:text-primary-400" />
+              <span>Loading recorded sales…</span>
+            </div>
+          ) : recordedSalesLines.length === 0 ? (
+            <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200">
+              No sales recorded yet for {dateStr}.
+            </p>
+          ) : (
+            <>
+              <p className="text-sm text-slate-600 dark:text-slate-300">
+                Recorded{" "}
+                <span className="font-semibold text-slate-900 dark:text-white">
+                  {recordedSalesLines.length} of{" "}
+                  {cachedSalesPreview?.lines.length ?? allComputedRows.length} products
+                </span>{" "}
+                for {dateStr} ({formatQty(recordedSalesTotals.qty)} units).
+              </p>
+              <div className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-600">
+                <table className="min-w-full divide-y divide-slate-200 dark:divide-slate-600">
+                  <thead className="bg-slate-50 dark:bg-slate-700">
+                    <tr>
+                      <TableRowNumberHead className="w-10 px-3 py-[3px] text-left text-xs font-medium text-slate-600 dark:text-slate-300" />
+                      <th className="px-3 py-[3px] text-left text-xs font-medium text-slate-600 dark:text-slate-300">
+                        Item
+                      </th>
+                      <th className="px-3 py-[3px] text-left text-xs font-medium text-slate-600 dark:text-slate-300">
+                        Sold
+                      </th>
+                      <th className="px-3 py-[3px] text-left text-xs font-medium text-slate-600 dark:text-slate-300">
+                        Recorded
+                      </th>
+                      <th className="px-3 py-[3px] text-left text-xs font-medium text-slate-600 dark:text-slate-300">
+                        Price
+                      </th>
+                      <th className="px-3 py-[3px] text-left text-xs font-medium text-slate-600 dark:text-slate-300">
+                        Subtotal
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-200 dark:divide-slate-600">
+                    {recordedSalesLines.map((line, index) => (
+                      <tr key={line.itemId}>
+                        <TableRowNumberCell
+                          page={0}
+                          pageSize={recordedSalesLines.length}
+                          indexInPage={index}
+                          className="px-3 py-[3px] text-left text-sm tabular-nums text-slate-500 dark:text-slate-400"
+                        />
+                        <td className="px-3 py-[3px] text-sm font-normal text-slate-600 dark:text-slate-400">
+                          {line.name}
+                          {line.status === "WARNING_OVER_RECORDED" && (
+                            <span className="mt-0.5 block text-xs text-amber-600 dark:text-amber-400">
+                              Already recorded exceeds implied sold
+                            </span>
+                          )}
+                          {line.qtyToRecord > 0 && (
+                            <span className="mt-0.5 block text-xs text-amber-600 dark:text-amber-400">
+                              {formatQty(line.qtyToRecord)} unrecorded
+                            </span>
+                          )}
+                        </td>
+                        <td className="px-3 py-[3px] text-left text-sm font-normal tabular-nums text-slate-600 dark:text-slate-400">
+                          {formatQty(line.impliedSold)}
+                        </td>
+                        <td className="px-3 py-[3px] text-left text-sm font-normal tabular-nums text-primary-600 dark:text-primary-400">
+                          {formatQty(line.alreadyRecorded)}
+                        </td>
+                        <td className="px-3 py-[3px] text-left text-sm font-normal tabular-nums text-slate-600 dark:text-slate-400">
+                          {formatAmount(line.unitPrice)}
+                        </td>
+                        <td className="px-3 py-[3px] text-left text-sm font-normal tabular-nums text-slate-600 dark:text-slate-400">
+                          {formatAmount(line.recordedSubtotal)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <div className="border-t border-slate-200 pt-4 dark:border-slate-600">
+                <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2 text-sm text-slate-600 dark:text-slate-300">
+                  <span className="text-base font-bold text-slate-900 dark:text-white">
+                    Total {formatAmount(recordedSalesTotals.amount)}
+                  </span>
+                  {overallTotals.amount !== recordedSalesTotals.amount && (
+                    <span className="text-xs text-slate-500 dark:text-slate-400">
+                      Sheet total: {formatCurrency(overallTotals.amount)}
+                    </span>
+                  )}
+                </div>
+              </div>
+            </>
+          )}
+          <div className={cn(recordedSalesLines.length === 0 && "border-t border-slate-200 pt-4 dark:border-slate-600")}>
+            <button
+              type="button"
+              onClick={() => setRecordedModalOpen(false)}
+              className="inline-flex w-full items-center justify-center rounded-lg border border-slate-300 bg-slate-100 px-4 py-2 text-sm font-medium text-slate-700 shadow-sm transition hover:bg-slate-200 hover:border-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-500 dark:border-slate-600 dark:bg-slate-700 dark:text-slate-200 dark:hover:bg-slate-600"
+            >
+              Close
+            </button>
+          </div>
+        </div>
       </SlideOver>
     </div>
   );

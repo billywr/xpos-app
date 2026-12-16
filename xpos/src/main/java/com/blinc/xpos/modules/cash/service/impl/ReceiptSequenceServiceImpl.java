@@ -37,9 +37,20 @@ public class ReceiptSequenceServiceImpl implements ReceiptSequenceService {
   @Override
   @Transactional
   public long getNextNumber(UUID orgId, UUID branchId, UUID terminalId, LocalDate businessDate) {
-    branchService.require(orgId, branchId);
+    return allocateNumbers(orgId, branchId, terminalId, businessDate, 1);
+  }
+
+  @Override
+  @Transactional
+  public long allocateNumbers(
+      UUID orgId, UUID branchId, UUID terminalId, LocalDate businessDate, int count) {
+    if (count < 1) {
+      throw new IllegalArgumentException("count must be >= 1");
+    }
+    var branch = branchService.require(orgId, branchId);
+    Terminal terminal = null;
     if (terminalId != null) {
-      Terminal terminal = terminalService.require(orgId, terminalId);
+      terminal = terminalService.require(orgId, terminalId);
       if (!terminal.getBranch().getId().equals(branchId)) {
         throw new IllegalArgumentException("Terminal does not belong to branch");
       }
@@ -48,20 +59,19 @@ public class ReceiptSequenceServiceImpl implements ReceiptSequenceService {
         receiptSequenceRepository.findByBranchIdAndTerminalIdAndBusinessDate(
             branchId, terminalId, businessDate);
     if (opt.isEmpty()) {
-      var branch = branchService.require(orgId, branchId);
       ReceiptSequence newSeq = new ReceiptSequence();
       newSeq.setOrg(branch.getOrg());
       newSeq.setBranch(branch);
-      newSeq.setTerminal(terminalId != null ? terminalService.require(orgId, terminalId) : null);
+      newSeq.setTerminal(terminal);
       newSeq.setBusinessDate(businessDate);
-      newSeq.setNextNumber(2L);
+      newSeq.setNextNumber(1L + count);
       newSeq.setCreatedAt(Instant.now(clock));
       receiptSequenceRepository.save(newSeq);
       return 1L;
     }
     ReceiptSequence seq = opt.get();
     long next = seq.getNextNumber();
-    seq.setNextNumber(next + 1);
+    seq.setNextNumber(next + count);
     receiptSequenceRepository.save(seq);
     return next;
   }

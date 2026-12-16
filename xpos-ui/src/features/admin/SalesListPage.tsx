@@ -357,7 +357,7 @@ export function SalesListPage({ initialOrgId, initialBranchId }: SalesListPagePr
                           sortDirection={sortDirection}
                           onSort={toggleSort}
                           sortable={col.sortable}
-                          className={`${isActions ? "sticky left-0 z-20 w-10 bg-slate-50 px-4 py-3 sm:py-3 dark:bg-slate-700" : tableHeadCell} ${tableCustom.densityStyles.th}`}
+                          className={`${isActions ? "sticky left-0 z-20 w-10 bg-slate-50 px-4 py-[3px] dark:bg-slate-700" : tableHeadCell} ${tableCustom.densityStyles.th}`}
                         />
                       );
                     })}
@@ -402,7 +402,7 @@ export function SalesListPage({ initialOrgId, initialBranchId }: SalesListPagePr
                                   return (
                                     <td
                                       key={col.key}
-                                      className={`${tableStickyFirstCell} w-10 px-4 py-2 sm:py-2.5 ${tableCustom.densityStyles.td}`}
+                                      className={`${tableStickyFirstCell} w-10 px-4 py-[3px] ${tableCustom.densityStyles.td}`}
                                     >
                                       <button
                                         type="button"
@@ -411,7 +411,7 @@ export function SalesListPage({ initialOrgId, initialBranchId }: SalesListPagePr
                                             expandedSaleId === sale.id ? null : sale.id
                                           )
                                         }
-                                        className="rounded p-1 text-slate-500 hover:bg-slate-200 hover:text-slate-700 dark:text-slate-400 dark:hover:bg-slate-600 dark:hover:text-slate-200"
+                                        className="rounded p-1 text-primary-600 hover:bg-primary-50 hover:text-primary-700 dark:text-primary-400 dark:hover:bg-primary-900/30 dark:hover:text-primary-300"
                                         aria-label={
                                           expandedSaleId === sale.id
                                             ? "Collapse items"
@@ -430,7 +430,7 @@ export function SalesListPage({ initialOrgId, initialBranchId }: SalesListPagePr
                                   return (
                                     <td
                                       key={col.key}
-                                      className={`${tableBodyCell} font-semibold text-slate-700 dark:text-slate-300 ${tableCustom.densityStyles.td}`}
+                                      className={`${tableBodyCell} ${tableCustom.densityStyles.td}`}
                                     >
                                       {sale.receiptNumber ?? "—"}
                                     </td>
@@ -483,10 +483,10 @@ export function SalesListPage({ initialOrgId, initialBranchId }: SalesListPagePr
                                   <table className="min-w-[200px] text-sm">
                                     <thead className="bg-slate-50 dark:bg-slate-700">
                                       <tr className="border-b border-slate-200 dark:border-slate-600">
-                                        <th className="pb-2 pr-4 text-left font-medium text-slate-600 dark:text-slate-400">
+                                        <th className="py-[3px] pr-4 text-left font-medium text-slate-600 dark:text-slate-400">
                                           Item
                                         </th>
-                                        <th className="pb-2 text-left font-medium text-slate-600 dark:text-slate-400">
+                                        <th className="py-[3px] text-left font-medium text-slate-600 dark:text-slate-400">
                                           Qty
                                         </th>
                                       </tr>
@@ -497,10 +497,10 @@ export function SalesListPage({ initialOrgId, initialBranchId }: SalesListPagePr
                                           key={line.id}
                                           className="border-b border-slate-100 dark:border-slate-700/50"
                                         >
-                                          <td className="py-1.5 pr-4 text-slate-800 dark:text-white">
+                                          <td className="py-[3px] pr-4 text-slate-600 dark:text-slate-400">
                                             {line.itemName}
                                           </td>
-                                          <td className="py-1.5 text-left tabular-nums text-slate-600 dark:text-slate-300">
+                                          <td className="py-[3px] text-left tabular-nums text-slate-600 dark:text-slate-300">
                                             {line.qty}
                                           </td>
                                         </tr>

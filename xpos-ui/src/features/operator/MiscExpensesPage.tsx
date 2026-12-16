@@ -57,7 +57,7 @@ import { useTableCustomization } from "@/contexts/TableCustomizationContext";
 
 const ALIGN_CLASS = { left: "text-left", center: "text-center", right: "text-right" } as const;
 const ALIGN_JUSTIFY = { left: "justify-start", center: "justify-center", right: "justify-end" } as const;
-import { Receipt, Plus, Loader2, Pencil, XCircle, FileDown } from "lucide-react";
+import { Receipt, Plus, Loader2, Pencil, Trash2, FileDown } from "lucide-react";
 import { PageHeader } from "@/components/PageHeader";
 import { SearchableSelect } from "@/components/SearchableSelect";
 import { StatChip } from "@/components/ui";
@@ -652,7 +652,7 @@ export function MiscExpensesPage() {
                               );
                             case "amount":
                               return (
-                                <td key={col.key} className={`${td} tabular-nums font-semibold text-slate-700 dark:text-slate-300`}>
+                                <td key={col.key} className={`${td} tabular-nums`}>
                                   {formatAmount(e.amount)}
                                 </td>
                               );
@@ -689,7 +689,7 @@ export function MiscExpensesPage() {
                                     <button
                                       type="button"
                                       onClick={() => openEditForm(e)}
-                                      className="rounded p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-700 dark:text-slate-400 dark:hover:bg-slate-600 dark:hover:text-slate-200"
+                                      className="rounded p-1.5 text-primary-600 hover:bg-primary-50 hover:text-primary-700 dark:text-primary-400 dark:hover:bg-primary-900/30 dark:hover:text-primary-300"
                                       title="Edit"
                                     >
                                       <Pencil className="h-4 w-4" />
@@ -697,10 +697,11 @@ export function MiscExpensesPage() {
                                     <button
                                       type="button"
                                       onClick={() => setCancelDialogExpense(e)}
-                                      className="rounded p-1.5 text-slate-500 hover:bg-red-50 hover:text-red-600 dark:text-slate-400 dark:hover:bg-red-900/30 dark:hover:text-red-400"
+                                      className="rounded p-1.5 text-primary-600 hover:bg-red-50 hover:text-red-600 dark:text-primary-400 dark:hover:bg-red-900/30 dark:hover:text-red-400"
                                       title="Delete"
+                                      aria-label="Delete"
                                     >
-                                      <XCircle className="h-4 w-4" />
+                                      <Trash2 className="h-4 w-4" />
                                     </button>
                                   </div>
                                 </td>

@@ -159,6 +159,54 @@ public class InventoryItemServiceImpl implements InventoryItemService {
 
   @Override
   @Transactional
+  public void decrementOnHandBatch(UUID orgId, UUID branchId, Map<UUID, BigDecimal> qtyByItemId) {
+    if (qtyByItemId == null || qtyByItemId.isEmpty()) {
+      return;
+    }
+    for (BigDecimal qty : qtyByItemId.values()) {
+      if (qty == null || qty.compareTo(BigDecimal.ZERO) <= 0) {
+        throw new IllegalArgumentException("Quantity must be positive");
+      }
+    }
+    List<InventoryItem> existing =
+        inventoryItemRepository.findAllByOrgIdAndBranchIdAndItemIdIn(
+            orgId, branchId, qtyByItemId.keySet());
+    Map<UUID, InventoryItem> existingByItemId = new HashMap<>(existing.size());
+    for (InventoryItem inv : existing) {
+      existingByItemId.put(inv.getItem().getId(), inv);
+    }
+
+    Instant now = Instant.now(clock);
+    List<InventoryItem> toSave = new ArrayList<>(qtyByItemId.size());
+    for (Map.Entry<UUID, BigDecimal> entry : qtyByItemId.entrySet()) {
+      UUID itemId = entry.getKey();
+      BigDecimal qtyScaled = entry.getValue().setScale(SCALE, RoundingMode.HALF_UP);
+      InventoryItem inv = existingByItemId.get(itemId);
+      if (inv == null) {
+        throw new ConflictException(
+            "INSUFFICIENT_STOCK",
+            "No stock record for item. Stock may not have been received yet.");
+      }
+      BigDecimal after =
+          inv.getOnHandQty().subtract(qtyScaled).setScale(SCALE, RoundingMode.HALF_UP);
+      if (after.compareTo(BigDecimal.ZERO) < 0) {
+        throw new ConflictException(
+            "INSUFFICIENT_STOCK",
+            "Insufficient stock for "
+                + inv.getItem().getName()
+                + ". Only "
+                + inv.getOnHandQty().stripTrailingZeros().toPlainString()
+                + " remaining. (Hakuna stock ya kutosha.)");
+      }
+      inv.setOnHandQty(after);
+      inv.setUpdatedAt(now);
+      toSave.add(inv);
+    }
+    inventoryItemRepository.saveAll(toSave);
+  }
+
+  @Override
+  @Transactional
   public void decrementOnHandClampToZeroForInactiveItem(
       UUID orgId, UUID branchId, UUID itemId, BigDecimal qty) {
     if (qty == null || qty.compareTo(BigDecimal.ZERO) <= 0) {

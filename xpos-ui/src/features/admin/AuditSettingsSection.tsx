@@ -207,14 +207,14 @@ export function AuditSettingsSection() {
             <table className="min-w-full divide-y divide-slate-200 text-xs dark:divide-slate-700">
               <thead>
                 <tr className="bg-slate-50 dark:bg-slate-700">
-                  <th className="px-3 py-2 text-left font-medium text-slate-700 dark:text-slate-200">
+                  <th className="px-3 py-[3px] text-left font-medium text-slate-600 dark:text-slate-300">
                     Staff user
                   </th>
                   {ALL_PERMISSIONS.map((p) => (
                     <th
                       key={p.key}
                       title={p.description}
-                      className="px-3 py-2 text-center font-medium text-slate-700 dark:text-slate-200"
+                      className="px-3 py-[3px] text-center font-medium text-slate-600 dark:text-slate-300"
                     >
                       {p.label}
                     </th>
@@ -234,14 +234,14 @@ export function AuditSettingsSection() {
                 ) : (
                   staffList.map((staff) => (
                     <tr key={staff.id} className="bg-white dark:bg-slate-800">
-                      <td className="px-3 py-2 font-medium text-slate-900 dark:text-white">
+                      <td className="px-3 py-[3px] font-normal text-slate-600 dark:text-slate-400">
                         {staff.username ?? staff.iamUserId}
                       </td>
                       {ALL_PERMISSIONS.map((p) => {
                         const override = getOverride(staff.id, p.key);
                         const checked = override ?? false;
                         return (
-                          <td key={p.key} className="px-3 py-2 text-center">
+                          <td key={p.key} className="px-3 py-[3px] text-center">
                             <input
                               type="checkbox"
                               checked={checked}

@@ -161,19 +161,33 @@ public class StdStockCountServiceImpl implements StdStockCountService {
     return s.scale() < 0 ? s.setScale(0) : s;
   }
 
+  private record SheetComputation(
+      StdStockCountSheetDto sheet,
+      Map<UUID, BigDecimal> recordedSalesToday,
+      List<StdStockCountSnapshot> todaySnapshots) {}
+
   @Override
   @Transactional(readOnly = true)
   public StdStockCountSheetDto getSheet(UUID orgId, UUID branchId, LocalDate businessDate) {
+    return computeSheet(orgId, branchId, businessDate, true).sheet();
+  }
+
+  private SheetComputation computeSheet(
+      UUID orgId, UUID branchId, LocalDate businessDate, boolean sortByVelocity) {
     Branch branch = branchService.require(orgId, branchId);
     ZoneId zone = ZoneId.of(branch.getTimezone());
     Instant dayEnd = businessDate.plusDays(1).atStartOfDay(zone).toInstant();
 
     List<Item> items = itemRepository.findActiveWithSellingPriceByOrgId(orgId);
     if (items.isEmpty()) {
-      return new StdStockCountSheetDto(businessDate, branchId, List.of());
+      return new SheetComputation(
+          new StdStockCountSheetDto(businessDate, branchId, List.of()), Map.of(), List.of());
     }
 
-    List<Item> sortedItems = sortItemsBySalesVelocity(orgId, branchId, items, businessDate, zone);
+    List<Item> sortedItems =
+        sortByVelocity
+            ? sortItemsBySalesVelocity(orgId, branchId, items, businessDate, zone)
+            : items;
 
     List<StdStockCountSnapshot> todaySnapshots =
         snapshotRepository.findAllByBranchIdAndBusinessDate(branchId, businessDate);
@@ -254,7 +268,10 @@ public class StdStockCountServiceImpl implements StdStockCountService {
             recordedSalesToday,
             businessDate);
 
-    return new StdStockCountSheetDto(businessDate, branchId, rows);
+    return new SheetComputation(
+        new StdStockCountSheetDto(businessDate, branchId, rows),
+        recordedSalesToday,
+        todaySnapshots);
   }
 
   private List<Item> sortItemsBySalesVelocity(
@@ -833,7 +850,7 @@ public class StdStockCountServiceImpl implements StdStockCountService {
       UUID orgId, UUID branchId, LocalDate businessDate) {
     validateSaleDate(businessDate);
     branchService.require(orgId, branchId);
-    List<StdStockCountSalesLineDto> lines = buildSalesLineDtos(orgId, branchId, businessDate);
+    List<StdStockCountSalesLineDto> lines = buildSalesLineDtos(orgId, branchId, businessDate, true);
     return toPreviewDto(businessDate, branchId, lines);
   }
 
@@ -844,7 +861,7 @@ public class StdStockCountServiceImpl implements StdStockCountService {
     validateSaleDate(businessDate);
     branchService.require(orgId, branchId);
     List<StdStockCountSalesLineDto> previewLines =
-        buildSalesLineDtos(orgId, branchId, businessDate);
+        buildSalesLineDtos(orgId, branchId, businessDate, false);
     List<SalesRecordingService.Entry> entries = new ArrayList<>();
     for (StdStockCountSalesLineDto line : previewLines) {
       if (line.qtyToRecord() != null && line.qtyToRecord().compareTo(BigDecimal.ZERO) > 0) {
@@ -903,18 +920,6 @@ public class StdStockCountServiceImpl implements StdStockCountService {
     }
   }
 
-  private Map<UUID, BigDecimal> loadAlreadyRecordedQtyByItem(
-      UUID orgId, UUID branchId, LocalDate businessDate) {
-    Map<UUID, BigDecimal> qtyByItem = new HashMap<>();
-    for (Object[] row :
-        saleLineRepository.sumQtyByItemForOrgBranchAndBusinessDate(orgId, branchId, businessDate)) {
-      UUID itemId = (UUID) row[0];
-      BigDecimal qty = ((BigDecimal) row[1]).setScale(SCALE, ROUNDING);
-      qtyByItem.put(itemId, qty);
-    }
-    return qtyByItem;
-  }
-
   private static BigDecimal impliedSoldFromRow(StdStockCountRowDto row) {
     if (row.closingStock() == null) {
       return null;
@@ -931,12 +936,11 @@ public class StdStockCountServiceImpl implements StdStockCountService {
   }
 
   private List<StdStockCountSalesLineDto> buildSalesLineDtos(
-      UUID orgId, UUID branchId, LocalDate businessDate) {
-    StdStockCountSheetDto sheet = getSheet(orgId, branchId, businessDate);
-    Map<UUID, BigDecimal> alreadyRecorded =
-        loadAlreadyRecordedQtyByItem(orgId, branchId, businessDate);
+      UUID orgId, UUID branchId, LocalDate businessDate, boolean sortByVelocity) {
+    SheetComputation comp = computeSheet(orgId, branchId, businessDate, sortByVelocity);
+    Map<UUID, BigDecimal> alreadyRecorded = comp.recordedSalesToday();
     List<StdStockCountSalesLineDto> lines = new ArrayList<>();
-    for (StdStockCountRowDto row : sheet.rows()) {
+    for (StdStockCountRowDto row : comp.sheet().rows()) {
       lines.add(buildSalesLineDto(row, alreadyRecorded));
     }
     return lines;
@@ -1064,10 +1068,12 @@ public class StdStockCountServiceImpl implements StdStockCountService {
     validateReconcileDate(businessDate);
     Branch branch = branchService.require(orgId, branchId);
     StaffUser staffUser = staffUserService.require(orgId, staffUserId);
-    StdStockCountSheetDto sheet = getSheet(orgId, branchId, businessDate);
+    StdStockCountSheetDto sheet = computeSheet(orgId, branchId, businessDate, false).sheet();
     Map<UUID, Item> itemsById =
         itemRepository.findActiveWithSellingPriceByOrgId(orgId).stream()
             .collect(Collectors.toMap(Item::getId, i -> i, (a, b) -> a));
+    Map<UUID, BigDecimal> onHandByItem =
+        inventoryItemService.getAllOnHandQtysByBranch(orgId, branchId);
     Instant now = Instant.now(clock);
     List<StdStockCountReconcileLineDto> adjusted = new ArrayList<>();
     int matched = 0;
@@ -1081,9 +1087,7 @@ public class StdStockCountServiceImpl implements StdStockCountService {
         continue;
       }
       BigDecimal onHand =
-          inventoryItemService
-              .getOnHandQty(orgId, branchId, row.itemId())
-              .setScale(SCALE, ROUNDING);
+          onHandByItem.getOrDefault(row.itemId(), BigDecimal.ZERO).setScale(SCALE, ROUNDING);
       BigDecimal closing = closingOpt.get();
       BigDecimal variance = closing.subtract(onHand).setScale(SCALE, ROUNDING);
       if (variance.compareTo(BigDecimal.ZERO) == 0) {
@@ -1162,10 +1166,12 @@ public class StdStockCountServiceImpl implements StdStockCountService {
 
   private ReconcileBuildResult buildReconcileLines(
       UUID orgId, UUID branchId, LocalDate businessDate) {
-    StdStockCountSheetDto sheet = getSheet(orgId, branchId, businessDate);
+    StdStockCountSheetDto sheet = computeSheet(orgId, branchId, businessDate, false).sheet();
     Map<UUID, Item> itemsById =
         itemRepository.findActiveWithSellingPriceByOrgId(orgId).stream()
             .collect(Collectors.toMap(Item::getId, i -> i, (a, b) -> a));
+    Map<UUID, BigDecimal> onHandByItem =
+        inventoryItemService.getAllOnHandQtysByBranch(orgId, branchId);
     List<StdStockCountReconcileLineDto> toAdjust = new ArrayList<>();
     int matched = 0;
     for (StdStockCountRowDto row : sheet.rows()) {
@@ -1178,9 +1184,7 @@ public class StdStockCountServiceImpl implements StdStockCountService {
         continue;
       }
       BigDecimal onHand =
-          inventoryItemService
-              .getOnHandQty(orgId, branchId, row.itemId())
-              .setScale(SCALE, ROUNDING);
+          onHandByItem.getOrDefault(row.itemId(), BigDecimal.ZERO).setScale(SCALE, ROUNDING);
       BigDecimal closing = closingOpt.get();
       BigDecimal variance = closing.subtract(onHand).setScale(SCALE, ROUNDING);
       if (variance.compareTo(BigDecimal.ZERO) == 0) {
@@ -1263,11 +1267,11 @@ public class StdStockCountServiceImpl implements StdStockCountService {
       Instant now,
       boolean onlyClampExceeding,
       boolean existingOnly) {
-    StdStockCountSheetDto sheet = getSheet(orgId, branchId, businessDate);
-    Map<UUID, BigDecimal> alreadyRecorded =
-        loadAlreadyRecordedQtyByItem(orgId, branchId, businessDate);
+    SheetComputation comp = computeSheet(orgId, branchId, businessDate, false);
+    StdStockCountSheetDto sheet = comp.sheet();
+    Map<UUID, BigDecimal> alreadyRecorded = comp.recordedSalesToday();
     Map<UUID, StdStockCountSnapshot> existingSnapByItem =
-        snapshotRepository.findAllByBranchIdAndBusinessDate(branchId, businessDate).stream()
+        comp.todaySnapshots().stream()
             .collect(Collectors.toMap(s -> s.getItem().getId(), s -> s, (a, b) -> a));
     List<StdStockCountCountDto> counts = new ArrayList<>();
     for (StdStockCountRowDto row : sheet.rows()) {

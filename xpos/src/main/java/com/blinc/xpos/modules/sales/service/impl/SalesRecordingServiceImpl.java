@@ -6,7 +6,6 @@ import com.blinc.xpos.common.constants.enums.MovementType;
 import com.blinc.xpos.common.constants.enums.SaleStatus;
 import com.blinc.xpos.common.constants.enums.SourceType;
 import com.blinc.xpos.common.error.BadRequestException;
-import com.blinc.xpos.common.error.ConflictException;
 import com.blinc.xpos.common.error.NotFoundException;
 import com.blinc.xpos.modules.auditvault.service.AuditLogService;
 import com.blinc.xpos.modules.catalog.domain.Item;
@@ -42,9 +41,11 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
@@ -138,22 +139,85 @@ public class SalesRecordingServiceImpl implements SalesRecordingService {
     TenderType cashTenderType = resolveCashTenderType(orgId);
 
     Map<UUID, BigDecimal> requiredPerItem = sumRequiredQtyPerItem(entries);
-    preCheckStockForBatch(orgId, branchId, requiredPerItem);
+    Map<UUID, Item> itemsById = itemService.requireActiveBatch(orgId, requiredPerItem.keySet());
 
-    List<UUID> createdIds = new ArrayList<>(entries.size());
+    Map<UUID, BigDecimal> trackedRequiredPerItem = new LinkedHashMap<>();
+    for (Map.Entry<UUID, BigDecimal> e : requiredPerItem.entrySet()) {
+      Item item = itemsById.get(e.getKey());
+      if (Boolean.TRUE.equals(item.getTrackInventory())) {
+        trackedRequiredPerItem.put(e.getKey(), e.getValue());
+      }
+    }
+    for (Entry e : entries) {
+      requireSellingPrice(itemsById.get(e.itemId()));
+    }
+
+    Map<UUID, BigDecimal> latestUnitCosts =
+        trackedRequiredPerItem.isEmpty()
+            ? Map.of()
+            : loadLatestUnitCosts(orgId, branchId, trackedRequiredPerItem.keySet());
+
+    inventoryItemService.decrementOnHandBatch(orgId, branchId, trackedRequiredPerItem);
+
+    List<Receipt> receipts =
+        receiptService.createForSales(branch, terminal, saleDate, entries.size());
+
+    Instant now = Instant.now(clock);
+    String currency =
+        branch.getCurrency() != null && !branch.getCurrency().isBlank()
+            ? branch.getCurrency()
+            : DEFAULT_CURRENCY;
+
+    List<Sale> sales = new ArrayList<>(entries.size());
+    List<SaleLine> saleLines = new ArrayList<>(entries.size());
+    List<Tender> tenders = new ArrayList<>(entries.size());
+    List<StockMovement> stockMovements = new ArrayList<>(entries.size());
     BigDecimal totalValue = BigDecimal.ZERO;
     BigDecimal totalItems = BigDecimal.ZERO;
-    for (Entry e : entries) {
-      Item item = itemService.requireActive(orgId, e.itemId());
+
+    for (int i = 0; i < entries.size(); i++) {
+      Entry e = entries.get(i);
+      Item item = itemsById.get(e.itemId());
       BigDecimal qty = requireQty(e.qty());
       BigDecimal unitPrice = requireSellingPrice(item);
-      Sale sale =
-          persistSale(
-              orgId, branch, terminal, staff, item, qty, unitPrice, saleDate, cashTenderType);
-      createdIds.add(sale.getId());
-      totalValue = totalValue.add(sale.getTotal());
+      BigDecimal lineTotal = unitPrice.multiply(qty).setScale(SCALE, RoundingMode.HALF_UP);
+      Receipt receipt = receipts.get(i);
+
+      Sale sale = buildCompletedSale(branch, terminal, staff, receipt, lineTotal, saleDate, now);
+      sales.add(sale);
+      saleLines.add(buildSaleLine(sale, item, qty, unitPrice, lineTotal, now));
+      tenders.add(buildCashTender(sale, cashTenderType, staff, lineTotal, currency, now));
+
+      totalValue = totalValue.add(lineTotal);
       totalItems = totalItems.add(qty);
     }
+
+    List<Sale> savedSales = saleRepository.saveAll(sales);
+    saleLineRepository.saveAll(saleLines);
+    tenderRepository.saveAll(tenders);
+
+    List<AuditLogService.BatchItem> auditItems = new ArrayList<>(savedSales.size());
+    for (int i = 0; i < savedSales.size(); i++) {
+      Sale savedSale = savedSales.get(i);
+      Entry e = entries.get(i);
+      Item item = itemsById.get(e.itemId());
+      if (Boolean.TRUE.equals(item.getTrackInventory())) {
+        BigDecimal qty = requireQty(e.qty());
+        BigDecimal unitCost = latestUnitCosts.getOrDefault(item.getId(), BigDecimal.ZERO);
+        stockMovements.add(buildStockMovement(savedSale, item, qty, unitCost, staff, now));
+      }
+      auditItems.add(
+          new AuditLogService.BatchItem(
+              "RECORD_HISTORICAL", "Sale", savedSale.getId(), null, null));
+    }
+
+    if (!stockMovements.isEmpty()) {
+      stockMovementRepository.saveAll(stockMovements);
+    }
+    auditLogService.appendBatch(orgId, branchId, terminalId, staffUserId, auditItems);
+    ledgerPostingService.postSaleCompleteBatch(orgId, savedSales);
+
+    List<UUID> createdIds = savedSales.stream().map(Sale::getId).toList();
     return new SalesRecordingResponse(
         saleDate,
         createdIds,
@@ -161,25 +225,34 @@ public class SalesRecordingServiceImpl implements SalesRecordingService {
         totalItems.setScale(INV_SCALE, RoundingMode.HALF_UP));
   }
 
-  private Sale persistSale(
-      UUID orgId,
+  private Map<UUID, BigDecimal> loadLatestUnitCosts(UUID orgId, UUID branchId, Set<UUID> itemIds) {
+    List<Object[]> rows =
+        stockMovementRepository.findLatestInUnitCostsByOrgAndBranchAndItemIds(
+            orgId, branchId, itemIds);
+    Map<UUID, BigDecimal> costs = new HashMap<>(rows.size());
+    for (Object[] row : rows) {
+      UUID itemId = row[0] instanceof UUID id ? id : UUID.fromString(row[0].toString());
+      BigDecimal cost = row[1] != null ? (BigDecimal) row[1] : BigDecimal.ZERO;
+      costs.put(itemId, cost);
+    }
+    return costs;
+  }
+
+  private static Sale buildCompletedSale(
       Branch branch,
       Terminal terminal,
       StaffUser staff,
-      Item item,
-      BigDecimal qty,
-      BigDecimal unitPrice,
+      Receipt receipt,
+      BigDecimal lineTotal,
       LocalDate saleDate,
-      TenderType cashTenderType) {
-    Instant now = Instant.now(clock);
-    BigDecimal lineTotal = unitPrice.multiply(qty).setScale(SCALE, RoundingMode.HALF_UP);
-
+      Instant now) {
     Sale sale = new Sale();
     sale.setOrg(branch.getOrg());
     sale.setBranch(branch);
     sale.setTerminal(terminal);
     sale.setShift(null);
-    sale.setStatus(SaleStatus.OPEN);
+    sale.setReceipt(receipt);
+    sale.setStatus(SaleStatus.COMPLETED);
     sale.setSubtotal(lineTotal);
     sale.setTaxTotal(BigDecimal.ZERO);
     sale.setDiscountTotal(BigDecimal.ZERO);
@@ -187,35 +260,12 @@ public class SalesRecordingServiceImpl implements SalesRecordingService {
     sale.setTotal(lineTotal);
     sale.setCreatedByStaffUser(staff);
     sale.setCreatedAt(now);
+    sale.setCompletedAt(now);
     sale.setBusinessDate(saleDate);
-    Sale saved = saleRepository.save(sale);
-
-    persistLine(saved, item, qty, unitPrice, lineTotal, now);
-    persistCashTender(saved, cashTenderType, staff, lineTotal, branch.getCurrency(), now);
-    persistStockMovement(orgId, saved, item, qty, staff, now);
-    if (Boolean.TRUE.equals(item.getTrackInventory())) {
-      inventoryItemService.decrementOnHand(orgId, branch.getId(), item.getId(), qty);
-    }
-    Receipt receipt = receiptService.createForSale(saved);
-    saved.setReceipt(receipt);
-    saved.setStatus(SaleStatus.COMPLETED);
-    saved.setCompletedAt(Instant.now(clock));
-    Sale finalSale = saleRepository.save(saved);
-    auditLogService.append(
-        orgId,
-        branch.getId(),
-        terminal.getId(),
-        staff.getId(),
-        "RECORD_HISTORICAL",
-        "Sale",
-        finalSale.getId(),
-        null,
-        null);
-    ledgerPostingService.postSaleComplete(orgId, finalSale);
-    return finalSale;
+    return sale;
   }
 
-  private void persistLine(
+  private static SaleLine buildSaleLine(
       Sale sale,
       Item item,
       BigDecimal qty,
@@ -232,40 +282,29 @@ public class SalesRecordingServiceImpl implements SalesRecordingService {
     line.setLineSubtotal(lineTotal);
     line.setLineTotal(lineTotal);
     line.setCreatedAt(now);
-    saleLineRepository.save(line);
+    return line;
   }
 
-  private void persistCashTender(
+  private static Tender buildCashTender(
       Sale sale,
       TenderType cashTenderType,
       StaffUser staff,
       BigDecimal amount,
-      String branchCurrency,
+      String currency,
       Instant now) {
     Tender tender = new Tender();
     tender.setOrg(sale.getOrg());
     tender.setSale(sale);
     tender.setTenderType(cashTenderType);
     tender.setAmount(amount);
-    tender.setCurrency(
-        branchCurrency != null && !branchCurrency.isBlank() ? branchCurrency : DEFAULT_CURRENCY);
+    tender.setCurrency(currency);
     tender.setCapturedByStaffUser(staff);
     tender.setCapturedAt(now);
-    tenderRepository.save(tender);
+    return tender;
   }
 
-  private void persistStockMovement(
-      UUID orgId, Sale sale, Item item, BigDecimal qty, StaffUser staff, Instant now) {
-    if (!Boolean.TRUE.equals(item.getTrackInventory())) {
-      return;
-    }
-    BigDecimal unitCost = BigDecimal.ZERO;
-    var latestIn =
-        stockMovementRepository.findLatestInByOrgAndBranchAndItem(
-            orgId, sale.getBranch().getId(), item.getId(), PageRequest.of(0, 1));
-    if (!latestIn.isEmpty() && latestIn.getContent().get(0).getUnitCost() != null) {
-      unitCost = latestIn.getContent().get(0).getUnitCost();
-    }
+  private static StockMovement buildStockMovement(
+      Sale sale, Item item, BigDecimal qty, BigDecimal unitCost, StaffUser staff, Instant now) {
     StockMovement mov = new StockMovement();
     mov.setOrg(sale.getOrg());
     mov.setBranch(sale.getBranch());
@@ -278,27 +317,7 @@ public class SalesRecordingServiceImpl implements SalesRecordingService {
     mov.setSourceId(sale.getId());
     mov.setCreatedBy(staff);
     mov.setCreatedAt(now);
-    stockMovementRepository.save(mov);
-  }
-
-  private void preCheckStockForBatch(
-      UUID orgId, UUID branchId, Map<UUID, BigDecimal> requiredPerItem) {
-    for (Map.Entry<UUID, BigDecimal> e : requiredPerItem.entrySet()) {
-      Item item = itemService.requireActive(orgId, e.getKey());
-      if (!Boolean.TRUE.equals(item.getTrackInventory())) {
-        continue;
-      }
-      BigDecimal onHand = inventoryItemService.getOnHandQty(orgId, branchId, e.getKey());
-      if (onHand.compareTo(e.getValue()) < 0) {
-        throw new ConflictException(
-            "INSUFFICIENT_STOCK",
-            "Insufficient stock for "
-                + item.getName()
-                + ". Only "
-                + onHand.stripTrailingZeros().toPlainString()
-                + " remaining. (Hakuna stock ya kutosha.)");
-      }
-    }
+    return mov;
   }
 
   private Map<UUID, BigDecimal> sumRequiredQtyPerItem(List<Entry> entries) {

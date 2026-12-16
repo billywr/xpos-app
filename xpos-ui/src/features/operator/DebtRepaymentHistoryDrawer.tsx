@@ -339,25 +339,25 @@ export function DebtRepaymentHistoryDrawer({
                                 <table className="w-full text-left text-[11px]">
                                   <thead>
                                     <tr className="border-b border-slate-200 text-slate-500 dark:border-slate-700 dark:text-slate-400">
-                                      <th className="px-2.5 py-1.5 font-medium">Debt date</th>
-                                      <th className="px-2.5 py-1.5 font-medium">Before</th>
-                                      <th className="px-2.5 py-1.5 font-medium">Paid</th>
-                                      <th className="px-2.5 py-1.5 font-medium">After</th>
+                                      <th className="px-2.5 py-[3px] font-medium">Debt date</th>
+                                      <th className="px-2.5 py-[3px] font-medium">Before</th>
+                                      <th className="px-2.5 py-[3px] font-medium">Paid</th>
+                                      <th className="px-2.5 py-[3px] font-medium">After</th>
                                     </tr>
                                   </thead>
                                   <tbody className="divide-y divide-slate-200/70 dark:divide-slate-700/60">
                                     {batch.items.map((item) => (
                                       <tr key={item.id}>
-                                        <td className="px-2.5 py-1.5 text-slate-700 dark:text-slate-300">
+                                        <td className="px-2.5 py-[3px] font-normal text-slate-600 dark:text-slate-400">
                                           {formatDate(item.debtCreatedAt)}
                                         </td>
-                                        <td className="px-2.5 py-1.5 tabular-nums text-slate-600 dark:text-slate-400">
+                                        <td className="px-2.5 py-[3px] font-normal tabular-nums text-slate-600 dark:text-slate-400">
                                           {formatCurrency(item.debtBalanceBefore)}
                                         </td>
-                                        <td className="px-2.5 py-1.5 font-semibold tabular-nums text-emerald-700 dark:text-emerald-400">
+                                        <td className="px-2.5 py-[3px] font-normal tabular-nums text-emerald-700 dark:text-emerald-400">
                                           {formatCurrency(item.paymentAmount)}
                                         </td>
-                                        <td className="px-2.5 py-1.5 font-medium tabular-nums text-slate-800 dark:text-slate-200">
+                                        <td className="px-2.5 py-[3px] font-normal tabular-nums text-slate-600 dark:text-slate-400">
                                           {formatCurrency(item.debtBalanceAfter)}
                                         </td>
                                       </tr>

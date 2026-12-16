@@ -60,7 +60,7 @@ export function generateExpensesPdf(
     ]);
 
     autoTable(doc, {
-      head: [["Recorded", "Category", "Description", "Incurred by", "Receipt ref", "Amount"]],
+      head: [["Posted on", "Spent on", "Description", "Spent by", "Receipt ref", "Amount"]],
       body: tableData,
       startY: y,
       margin: { left: margin, right: margin },

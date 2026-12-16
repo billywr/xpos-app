@@ -22,6 +22,17 @@ public interface AuditLogService {
       JsonNode beforeJson,
       JsonNode afterJson);
 
+  /** Batch audit item for {@link #appendBatch}. */
+  record BatchItem(
+      String action, String entityType, UUID entityId, JsonNode beforeJson, JsonNode afterJson) {}
+
+  /**
+   * Appends multiple audit log entries sharing the same actor/org/branch/terminal in a single batch
+   * without repeating entity lookups.
+   */
+  List<AuditLog> appendBatch(
+      UUID orgId, UUID branchId, UUID terminalId, UUID actorStaffUserId, List<BatchItem> items);
+
   AuditLog require(UUID orgId, UUID logId);
 
   Page<AuditLog> list(UUID orgId, Pageable pageable);

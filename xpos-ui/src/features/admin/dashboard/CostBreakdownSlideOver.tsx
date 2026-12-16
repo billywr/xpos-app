@@ -416,13 +416,13 @@ export function CostBreakdownSlideOver({
                 <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-800">
                   <div className="overflow-x-auto">
                     <table className="w-full text-left text-xs">
-                      <thead className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold text-slate-500 dark:border-slate-700 dark:bg-slate-700/50 dark:text-slate-400">
+                      <thead className="border-b border-slate-200 bg-slate-50 text-[11px] font-medium text-slate-600 dark:border-slate-700 dark:bg-slate-700/50 dark:text-slate-300">
                         <tr>
-                          <TableRowNumberHead className="w-10 py-2.5 pl-3 pr-2 text-left font-semibold text-slate-500 dark:text-slate-400" />
-                          <th className="px-2 py-2.5">Utility</th>
-                          <th className="px-2 py-2.5">Applies</th>
-                          <th className="px-2 py-2.5">Status</th>
-                          <th className="py-2.5 pl-2 pr-3">Amount (KSH)</th>
+                          <TableRowNumberHead className="w-10 py-[3px] pl-3 pr-2 text-left font-medium text-slate-600 dark:text-slate-300" />
+                          <th className="px-2 py-[3px] font-medium">Utility</th>
+                          <th className="px-2 py-[3px] font-medium">Applies</th>
+                          <th className="px-2 py-[3px] font-medium">Status</th>
+                          <th className="py-[3px] pl-2 pr-3 font-medium">Amount</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100 dark:divide-slate-700/60">
@@ -446,25 +446,25 @@ export function CostBreakdownSlideOver({
                                 page={0}
                                 pageSize={filteredUtilities.length}
                                 indexInPage={index}
-                                className="whitespace-nowrap py-2 pl-3 pr-2 font-mono text-[11px] text-slate-400 dark:text-slate-500"
+                                className="whitespace-nowrap py-[3px] pl-3 pr-2 font-mono text-[11px] text-slate-400 dark:text-slate-500"
                               />
-                              <td className="whitespace-nowrap px-2 py-2 font-medium text-slate-900 dark:text-white">
+                              <td className="whitespace-nowrap px-2 py-[3px] font-normal text-slate-600 dark:text-slate-400">
                                 {util.name}
                               </td>
-                              <td className="whitespace-nowrap px-2 py-2 text-slate-700 dark:text-slate-300">
+                              <td className="whitespace-nowrap px-2 py-[3px] font-normal text-slate-600 dark:text-slate-400">
                                 {appliesText}
                               </td>
-                              <td className="whitespace-nowrap px-2 py-2">
+                              <td className="whitespace-nowrap px-2 py-[3px]">
                                 <span
                                   className={cn(
-                                    "inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold capitalize",
+                                    "inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-medium capitalize",
                                     status.className
                                   )}
                                 >
                                   {status.label.toLowerCase()}
                                 </span>
                               </td>
-                              <td className="whitespace-nowrap py-2 pl-2 pr-3 font-semibold tabular-nums text-slate-900 dark:text-white">
+                              <td className="whitespace-nowrap py-[3px] pl-2 pr-3 font-normal tabular-nums text-slate-600 dark:text-slate-400">
                                 {formatAmount(util.amount)}
                               </td>
                             </tr>
@@ -498,13 +498,13 @@ export function CostBreakdownSlideOver({
                 <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-800">
                   <div className="overflow-x-auto">
                     <table className="w-full text-left text-xs">
-                      <thead className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold text-slate-500 dark:border-slate-700 dark:bg-slate-700/50 dark:text-slate-400">
+                      <thead className="border-b border-slate-200 bg-slate-50 text-[11px] font-medium text-slate-600 dark:border-slate-700 dark:bg-slate-700/50 dark:text-slate-300">
                         <tr>
-                          <TableRowNumberHead className="w-10 py-2.5 pl-3 pr-2 text-left font-semibold text-slate-500 dark:text-slate-400" />
-                          <th className="px-2 py-2.5">Date</th>
-                          <th className="px-2 py-2.5">Category</th>
-                          <th className="px-2 py-2.5">Incurred by</th>
-                          <th className="py-2.5 pl-2 pr-3">Amount (KSH)</th>
+                          <TableRowNumberHead className="w-10 py-[3px] pl-3 pr-2 text-left font-medium text-slate-600 dark:text-slate-300" />
+                          <th className="px-2 py-[3px] font-medium">Date</th>
+                          <th className="px-2 py-[3px] font-medium">Category</th>
+                          <th className="px-2 py-[3px] font-medium">Incurred by</th>
+                          <th className="py-[3px] pl-2 pr-3 font-medium">Amount</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100 dark:divide-slate-700/60">
@@ -517,12 +517,12 @@ export function CostBreakdownSlideOver({
                               page={safeExpensePage}
                               pageSize={expensePageSize}
                               indexInPage={index}
-                              className="whitespace-nowrap py-2 pl-3 pr-2 font-mono text-[11px] text-slate-400 dark:text-slate-500"
+                              className="whitespace-nowrap py-[3px] pl-3 pr-2 font-mono text-[11px] text-slate-400 dark:text-slate-500"
                             />
-                            <td className="whitespace-nowrap px-2 py-2 font-mono text-[11px] text-slate-500 dark:text-slate-400">
+                            <td className="whitespace-nowrap px-2 py-[3px] font-mono text-[11px] text-slate-500 dark:text-slate-400">
                               {formatDate(exp.createdAt)}
                             </td>
-                            <td className="whitespace-nowrap px-2 py-2">
+                            <td className="whitespace-nowrap px-2 py-[3px]">
                               <span
                                 className="inline-flex items-center rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700 dark:bg-slate-700 dark:text-slate-300"
                                 title={exp.description || undefined}
@@ -530,7 +530,7 @@ export function CostBreakdownSlideOver({
                                 {exp.category || exp.description || "General"}
                               </span>
                             </td>
-                            <td className="whitespace-nowrap px-2 py-2 text-slate-600 dark:text-slate-400">
+                            <td className="whitespace-nowrap px-2 py-[3px] text-slate-600 dark:text-slate-400">
                               {exp.incurredBy ? (
                                 <span className="inline-flex items-center gap-1">
                                   <User className="h-3 w-3 text-slate-400" />
@@ -540,7 +540,7 @@ export function CostBreakdownSlideOver({
                                 "—"
                               )}
                             </td>
-                            <td className="whitespace-nowrap py-2 pl-2 pr-3 font-semibold tabular-nums text-slate-900 dark:text-white">
+                            <td className="whitespace-nowrap py-[3px] pl-2 pr-3 font-normal tabular-nums text-slate-600 dark:text-slate-400">
                               {formatAmount(exp.amount)}
                             </td>
                           </tr>

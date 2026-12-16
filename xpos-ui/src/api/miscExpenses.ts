@@ -72,6 +72,18 @@ export async function createMiscExpense(
   );
 }
 
+export async function createMiscExpensesBatch(
+  token: string | null,
+  orgId: string,
+  branchId: string,
+  items: MiscExpenseCreateRequest[]
+): Promise<MiscExpenseResponse[]> {
+  return apiFetch<MiscExpenseResponse[]>(
+    `/api/v1/operator/orgs/${orgId}/branches/${branchId}/misc-expenses/batch`,
+    { token, body: { items }, method: "POST" }
+  );
+}
+
 export async function updateMiscExpense(
   token: string | null,
   orgId: string,

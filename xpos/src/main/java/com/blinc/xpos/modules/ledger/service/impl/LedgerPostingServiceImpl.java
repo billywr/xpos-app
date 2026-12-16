@@ -4,6 +4,7 @@ import com.blinc.xpos.common.constants.enums.CashMovementType;
 import com.blinc.xpos.common.constants.enums.DebitCredit;
 import com.blinc.xpos.common.constants.enums.SourceType;
 import com.blinc.xpos.modules.cash.domain.CashMovement;
+import com.blinc.xpos.modules.ledger.domain.LedgerAccount;
 import com.blinc.xpos.modules.ledger.domain.LedgerEntry;
 import com.blinc.xpos.modules.ledger.domain.PostingRule;
 import com.blinc.xpos.modules.ledger.repository.LedgerEntryRepository;
@@ -16,6 +17,8 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -60,20 +63,68 @@ public class LedgerPostingServiceImpl implements LedgerPostingService {
   public void postSaleComplete(UUID orgId, Sale sale) {
     Objects.requireNonNull(orgId, "orgId");
     Objects.requireNonNull(sale, "sale");
-    BigDecimal amount = sale.getTotal();
-    if (amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) {
+    postSaleCompleteBatch(orgId, List.of(sale));
+  }
+
+  @Override
+  @Transactional
+  public void postSaleCompleteBatch(UUID orgId, List<Sale> sales) {
+    Objects.requireNonNull(orgId, "orgId");
+    if (sales == null || sales.isEmpty()) {
       return;
     }
-    Instant when = sale.getCompletedAt() != null ? sale.getCompletedAt() : Instant.now();
-    post(
-        orgId,
-        sale.getBranch(),
-        EVENT_SALE_COMPLETE,
-        SourceType.SALE,
-        sale.getId(),
-        amount,
-        when,
-        sale.getBusinessDate());
+    List<Sale> postable =
+        sales.stream()
+            .filter(s -> s.getTotal() != null && s.getTotal().compareTo(BigDecimal.ZERO) > 0)
+            .toList();
+    if (postable.isEmpty()) {
+      return;
+    }
+    Optional<PostingRule> ruleOpt =
+        postingRuleRepository.findActiveByOrgIdAndEventType(orgId, EVENT_SALE_COMPLETE);
+    if (ruleOpt.isEmpty()) {
+      return;
+    }
+    PostingRule rule = ruleOpt.get();
+    LedgerAccount debitAccount =
+        ledgerAccountService.requireByCode(orgId, rule.getDebitAccountCode());
+    LedgerAccount creditAccount =
+        ledgerAccountService.requireByCode(orgId, rule.getCreditAccountCode());
+
+    List<LedgerEntry> entries = new ArrayList<>(postable.size() * 2);
+    for (Sale sale : postable) {
+      Branch branch = sale.getBranch();
+      Instant when = sale.getCompletedAt() != null ? sale.getCompletedAt() : Instant.now();
+      LocalDate businessDate =
+          sale.getBusinessDate() != null
+              ? sale.getBusinessDate()
+              : when.atZone(ZoneId.of(branch.getTimezone())).toLocalDate();
+      String currency = resolveCurrency(branch);
+      BigDecimal amount = sale.getTotal();
+      entries.add(
+          buildEntry(
+              branch,
+              businessDate,
+              SourceType.SALE,
+              sale.getId(),
+              debitAccount,
+              DebitCredit.DEBIT,
+              amount,
+              currency,
+              when));
+      entries.add(
+          buildEntry(
+              branch,
+              businessDate,
+              SourceType.SALE,
+              sale.getId(),
+              creditAccount,
+              DebitCredit.CREDIT,
+              amount,
+              currency,
+              when));
+    }
+    ledgerEntryRepository.saveAll(entries);
   }
 
   @Override
@@ -125,39 +176,65 @@ public class LedgerPostingServiceImpl implements LedgerPostingService {
         businessDateOverride != null
             ? businessDateOverride
             : when.atZone(ZoneId.of(branch.getTimezone())).toLocalDate();
-    String currency =
-        branch.getCurrency() != null && !branch.getCurrency().isBlank()
-            ? branch.getCurrency()
-            : DEFAULT_CURRENCY;
+    String currency = resolveCurrency(branch);
 
-    var debitAccount = ledgerAccountService.requireByCode(orgId, rule.getDebitAccountCode());
-    var creditAccount = ledgerAccountService.requireByCode(orgId, rule.getCreditAccountCode());
+    LedgerAccount debitAccount =
+        ledgerAccountService.requireByCode(orgId, rule.getDebitAccountCode());
+    LedgerAccount creditAccount =
+        ledgerAccountService.requireByCode(orgId, rule.getCreditAccountCode());
 
-    LedgerEntry debit = new LedgerEntry();
-    debit.setOrg(branch.getOrg());
-    debit.setBranch(branch);
-    debit.setBusinessDate(businessDate);
-    debit.setSourceType(sourceType);
-    debit.setSourceId(sourceId);
-    debit.setAccount(debitAccount);
-    debit.setDirection(DebitCredit.DEBIT);
-    debit.setAmount(amount);
-    debit.setCurrency(currency);
-    debit.setCreatedAt(when);
-    ledgerEntryRepository.save(debit);
+    ledgerEntryRepository.saveAll(
+        List.of(
+            buildEntry(
+                branch,
+                businessDate,
+                sourceType,
+                sourceId,
+                debitAccount,
+                DebitCredit.DEBIT,
+                amount,
+                currency,
+                when),
+            buildEntry(
+                branch,
+                businessDate,
+                sourceType,
+                sourceId,
+                creditAccount,
+                DebitCredit.CREDIT,
+                amount,
+                currency,
+                when)));
+  }
 
-    LedgerEntry credit = new LedgerEntry();
-    credit.setOrg(branch.getOrg());
-    credit.setBranch(branch);
-    credit.setBusinessDate(businessDate);
-    credit.setSourceType(sourceType);
-    credit.setSourceId(sourceId);
-    credit.setAccount(creditAccount);
-    credit.setDirection(DebitCredit.CREDIT);
-    credit.setAmount(amount);
-    credit.setCurrency(currency);
-    credit.setCreatedAt(when);
-    ledgerEntryRepository.save(credit);
+  private static String resolveCurrency(Branch branch) {
+    return branch.getCurrency() != null && !branch.getCurrency().isBlank()
+        ? branch.getCurrency()
+        : DEFAULT_CURRENCY;
+  }
+
+  private static LedgerEntry buildEntry(
+      Branch branch,
+      LocalDate businessDate,
+      SourceType sourceType,
+      UUID sourceId,
+      LedgerAccount account,
+      DebitCredit direction,
+      BigDecimal amount,
+      String currency,
+      Instant createdAt) {
+    LedgerEntry entry = new LedgerEntry();
+    entry.setOrg(branch.getOrg());
+    entry.setBranch(branch);
+    entry.setBusinessDate(businessDate);
+    entry.setSourceType(sourceType);
+    entry.setSourceId(sourceId);
+    entry.setAccount(account);
+    entry.setDirection(direction);
+    entry.setAmount(amount);
+    entry.setCurrency(currency);
+    entry.setCreatedAt(createdAt);
+    return entry;
   }
 
   private static String eventTypeForCashMovement(CashMovementType type) {
