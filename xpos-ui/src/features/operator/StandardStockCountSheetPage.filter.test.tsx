@@ -2468,8 +2468,9 @@ describe("StandardStockCountSheetPage rapid input & keyboard flow", () => {
     await waitFor(() => {
       const badges = screen.getAllByTitle(/Total sales amount/i);
       expect(badges.length).toBeGreaterThanOrEqual(1);
-      expect(badges[0]).toHaveTextContent(/Tot:/i);
-      expect(badges[0]).toHaveTextContent(/600/i);
+      expect(badges[0]).toHaveTextContent(/^Total\s*600/i);
+      expect(badges[0]).not.toHaveTextContent(/Ksh/i);
+      expect(badges[1]).toHaveClass("w-[9.5rem]", "tabular-nums", "whitespace-nowrap");
     });
   });
 
@@ -2583,7 +2584,7 @@ describe("StandardStockCountSheetPage rapid input & keyboard flow", () => {
     });
 
     expect(screen.queryByTitle(/Total sales amount/i)).not.toBeInTheDocument();
-    expect(screen.queryByText(/Tot:/i)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/View recorded sales/i)).not.toBeInTheDocument();
   });
 
   it("does not show Record sales button with ghost count when server preview has 0 remaining and no unsaved changes", async () => {

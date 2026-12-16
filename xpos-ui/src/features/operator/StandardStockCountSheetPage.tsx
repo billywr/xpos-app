@@ -1330,11 +1330,13 @@ export function StandardStockCountSheetPage({
         type="button"
         onClick={handleOpenRecordedSales}
         className={cn(
-          "shrink-0 items-center rounded-lg border border-primary-300 bg-primary-50 text-xs font-semibold text-primary-800 transition hover:bg-primary-100 focus:outline-none focus:ring-2 focus:ring-primary-500 dark:border-primary-500/40 dark:bg-primary-950/40 dark:text-primary-300 dark:hover:brightness-110",
-          isMobile ? "flex xl:hidden px-2 py-1" : "hidden xl:flex px-2.5 py-1.5"
+          "shrink-0 items-center justify-center whitespace-nowrap tabular-nums rounded-lg border border-primary-300 bg-primary-50 text-xs font-semibold text-primary-800 transition hover:bg-primary-100 focus:outline-none focus:ring-2 focus:ring-primary-500 dark:border-primary-500/40 dark:bg-primary-950/40 dark:text-primary-300 dark:hover:brightness-110",
+          isMobile
+            ? "flex xl:hidden w-[6.75rem] xs:w-[9.5rem] px-2 py-1"
+            : "hidden xl:flex w-[9.5rem] px-2.5 py-1.5"
         )}
         title="Total sales amount"
-        aria-label={`View recorded sales (${formatCurrency(overallTotals.amount)})`}
+        aria-label={`View recorded sales (${formatAmount(overallTotals.amount)})`}
       >
         <span
           className={cn(
@@ -1342,9 +1344,9 @@ export function StandardStockCountSheetPage({
             isMobile && "hidden xs:inline"
           )}
         >
-          Tot:
+          Total
         </span>
-        <span>{formatCurrency(overallTotals.amount)}</span>
+        <span>{formatAmount(overallTotals.amount)}</span>
       </button>
     );
   }
