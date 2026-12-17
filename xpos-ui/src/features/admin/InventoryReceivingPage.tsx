@@ -3,8 +3,9 @@ import { useAdminContextSelection } from "@/hooks/useAdminContextSelection";
 import { AdminTabList, AdminTabPanel } from "@/components/ui/AdminTabs";
 import { SuppliersListPage } from "@/features/admin/SuppliersListPage";
 import { GoodsReceiptPage } from "@/features/admin/GoodsReceiptPage";
+import { StandardStockCountAdminPage } from "@/features/admin/StandardStockCountAdminPage";
 import { InventoryPage } from "@/features/admin/InventoryPage";
-import { Truck, PackagePlus, Package } from "lucide-react";
+import { Truck, PackagePlus, FileSpreadsheet, Package } from "lucide-react";
 import { SearchableSelect } from "@/components/SearchableSelect";
 import { usePersistedTab } from "@/hooks/usePersistedTab";
 
@@ -12,20 +13,30 @@ const TAB_LIST_ID = "inventory-receiving";
 
 const TABS = [
   { id: "suppliers", label: "Suppliers", icon: Truck },
-  { id: "stock", label: "Stock", icon: PackagePlus },
+  { id: "stock", label: "Add stock", icon: PackagePlus },
+  { id: "stock-taking", label: "Take stock", icon: FileSpreadsheet },
   { id: "inventory", label: "Inventory", icon: Package },
 ] as const;
 
 type TabId = (typeof TABS)[number]["id"];
 
-const VALID_TABS: readonly TabId[] = ["suppliers", "stock", "inventory"] as const;
+const VALID_TABS: readonly TabId[] = [
+  "suppliers",
+  "stock",
+  "stock-taking",
+  "inventory",
+] as const;
 
 export function InventoryReceivingPage() {
   const [activeTab, handleTabChange] = usePersistedTab<TabId>({
     tabListId: TAB_LIST_ID,
     validTabs: VALID_TABS,
     defaultTab: "stock",
-    normalizeTab: (raw) => (raw === "goods-receipt" ? "stock" : raw),
+    normalizeTab: (raw) => {
+      if (raw === "goods-receipt") return "stock";
+      if (raw === "standard-stock-count" || raw === "take-stock") return "stock-taking";
+      return raw;
+    },
   });
 
   const {
@@ -130,6 +141,13 @@ export function InventoryReceivingPage() {
           <GoodsReceiptPage
             initialOrgId={contextOrgId || undefined}
             initialBranchId={contextBranchId || undefined}
+          />
+        )}
+        {activeTab === "stock-taking" && (
+          <StandardStockCountAdminPage
+            initialOrgId={contextOrgId || undefined}
+            initialBranchId={contextBranchId || undefined}
+            embedded
           />
         )}
         {activeTab === "inventory" && (

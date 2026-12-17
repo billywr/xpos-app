@@ -54,7 +54,6 @@ import { StockCountSessionPage } from "@/features/operator/StockCountSessionPage
 import { StandardStockCountSheetPage } from "@/features/operator/StandardStockCountSheetPage";
 import { ManualStockCountSheetPage } from "@/features/operator/ManualStockCountSheetPage";
 import { StockCountSessionDetailAdminPage } from "@/features/admin/StockCountSessionDetailAdminPage";
-import { StandardStockCountAdminPage } from "@/features/admin/StandardStockCountAdminPage";
 import { DebtsAndExpensesAdminPage } from "@/features/admin/DebtsAndExpensesAdminPage";
 import { AdminSettingsPage } from "@/features/admin/AdminSettingsPage";
 import { AuditTrailPage } from "@/features/admin/AuditTrailPage";
@@ -148,7 +147,7 @@ function App() {
           />
           <Route
             path="standard-stock-count"
-            element={<StandardStockCountAdminPage />}
+            element={<Navigate to="/admin/inventory?tab=stock-taking" replace />}
           />
           <Route
             path="manual-stock-sheet"

@@ -368,6 +368,8 @@ export interface StandardStockCountSheetPageProps {
   terminalId?: string | null;
   /** Fallback URL for back navigation */
   fallbackTo?: string;
+  /** When embedded inside an admin tab, avoid fixed full-screen overlay on smaller viewports */
+  embedded?: boolean;
 }
 
 export function StandardStockCountSheetPage({
@@ -377,6 +379,7 @@ export function StandardStockCountSheetPage({
   orgName: orgNameProp,
   terminalId: terminalIdProp,
   fallbackTo: fallbackToProp,
+  embedded = false,
 }: StandardStockCountSheetPageProps = {}) {
   const location = useLocation();
   const token = useAppSelector(selectToken);
@@ -1598,13 +1601,15 @@ export function StandardStockCountSheetPage({
       className={`flex flex-col overflow-hidden ${
         tableExpanded
           ? "fixed inset-0 z-50 bg-white p-2 dark:bg-slate-900"
-          : "fixed inset-0 z-40 flex flex-col bg-slate-100 p-1.5 dark:bg-darkBg xl:relative xl:inset-auto xl:z-auto xl:min-h-0 xl:flex-1 xl:p-6"
+          : embedded
+            ? "relative flex min-h-0 flex-1 flex-col"
+            : "fixed inset-0 z-40 flex flex-col bg-slate-100 p-1.5 dark:bg-darkBg xl:relative xl:inset-auto xl:z-auto xl:min-h-0 xl:flex-1 xl:p-6"
       }`}
     >
       {!tableExpanded && (
         <div className="hidden xl:block">
           <PageHeader
-            title="Stock taking"
+            title={embedded ? "Take stock" : "Stock taking"}
             subtitle={`Bar-style sheet at ${branchName ?? "this branch"}. Opening = latest saved Closing before this date (0 if never saved). Added = GRN receipts on this date. Total Stock = Opening + Added + Added today. Closing = physical count (defaults to Total Stock for unsaved rows so Units Sold starts at 0; editable); Units Sold = Total Stock − Closing.`}
             subtitleRevealOnTitleHover
             icon={FileSpreadsheet}
