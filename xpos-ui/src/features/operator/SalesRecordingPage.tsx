@@ -68,8 +68,8 @@ import type { Item } from "@/types/catalog";
 
 const BACKDATE_MAX_DAYS = 7;
 const DRAFT_SAVE_DEBOUNCE_MS = 300;
-const PAGE_SIZE_OPTIONS = [10, 15, 25];
-const DEFAULT_PAGE_SIZE = 15;
+const PAGE_SIZE_OPTIONS = [10, 15, 20, 25];
+const DEFAULT_PAGE_SIZE = 20;
 
 function formatRelativeTime(date: Date, nowMs: number): string {
   const diffSec = Math.max(0, Math.floor((nowMs - date.getTime()) / 1000));

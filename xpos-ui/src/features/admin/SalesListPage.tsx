@@ -41,7 +41,7 @@ import { formatDateTime } from "@/utils/formatDate";
 import { Receipt, ChevronDown, ChevronRight, Loader2 } from "lucide-react";
 import { SearchableSelect } from "@/components/SearchableSelect";
 
-const DEFAULT_PAGE_SIZE = 25;
+const DEFAULT_PAGE_SIZE = 20;
 const MAX_PAGE_SIZE = 100;
 /** Admin API clamps page size; use for summing all sales in range. */
 const ADMIN_SUM_PAGE_SIZE = 200;
@@ -75,7 +75,7 @@ export function SalesListPage({ initialOrgId, initialBranchId }: SalesListPagePr
   } = useAdminContextSelection({ initialOrgId, initialBranchId });
   const tableCustom = useTableCustomization("sales");
   const [page, setPage] = useState(0);
-  const [size, setSize] = usePageSizeState("sales", tableCustom.pageSize || DEFAULT_PAGE_SIZE, [10, 25, 50, 100]);
+  const [size, setSize] = usePageSizeState("sales", tableCustom.pageSize || DEFAULT_PAGE_SIZE, [10, 20, 25, 50, 100]);
 
   useEffect(() => {
     if (!hasStoredTablePageSize("sales") && tableCustom.pageSize && tableCustom.pageSize > 0) {
@@ -531,7 +531,7 @@ export function SalesListPage({ initialOrgId, initialBranchId }: SalesListPagePr
                 onPageChange={setPage}
                 onSizeChange={handleSizeChange}
                 storageKey="sales"
-                sizeOptions={[10, 25, 50, 100]}
+                sizeOptions={[10, 20, 25, 50, 100]}
                 onRefresh={() => void refetch()}
                 isRefreshing={isRefreshing}
               />

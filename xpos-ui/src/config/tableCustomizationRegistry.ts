@@ -89,7 +89,7 @@ export const TABLE_REGISTRY: Record<string, TableDefinition> = {
     category: "Sales & Orders",
     description: "Completed and voided retail sale transactions, receipts, and cashier auditing.",
     defaultDensity: "comfortable",
-    defaultPageSize: 25,
+    defaultPageSize: 20,
     supportsRowNumbers: true,
     supportsZebra: true,
     columns: [
@@ -132,7 +132,7 @@ export const TABLE_REGISTRY: Record<string, TableDefinition> = {
     category: "Sales & Orders",
     description: "Cash drawer shift reconciliations, opening/closing floats, and variance audits.",
     defaultDensity: "comfortable",
-    defaultPageSize: 10,
+    defaultPageSize: 20,
     supportsRowNumbers: true,
     supportsZebra: true,
     columns: [
@@ -154,7 +154,7 @@ export const TABLE_REGISTRY: Record<string, TableDefinition> = {
     category: "Sales & Orders",
     description: "End-of-day fiscal and financial audit closure reports.",
     defaultDensity: "comfortable",
-    defaultPageSize: 10,
+    defaultPageSize: 20,
     supportsRowNumbers: true,
     supportsZebra: true,
     columns: [
@@ -222,7 +222,7 @@ export const TABLE_REGISTRY: Record<string, TableDefinition> = {
     category: "Operations & Stock",
     description: "Daily stock count sheet with opening balances, added receipts, physical closing, and variance revenue.",
     defaultDensity: "comfortable",
-    defaultPageSize: 15,
+    defaultPageSize: 20,
     supportsRowNumbers: true,
     supportsZebra: true,
     columns: [
@@ -247,7 +247,7 @@ export const TABLE_REGISTRY: Record<string, TableDefinition> = {
     category: "Operations & Stock",
     description: "Vendor contact directory, supply accounts, and active status.",
     defaultDensity: "comfortable",
-    defaultPageSize: 25,
+    defaultPageSize: 20,
     supportsRowNumbers: true,
     supportsZebra: true,
     columns: [
@@ -269,7 +269,7 @@ export const TABLE_REGISTRY: Record<string, TableDefinition> = {
     category: "Operations & Stock",
     description: "Physical stock-take cycles, audit sessions, and count variance tracking.",
     defaultDensity: "comfortable",
-    defaultPageSize: 10,
+    defaultPageSize: 20,
     supportsRowNumbers: true,
     supportsZebra: true,
     columns: [
@@ -290,7 +290,7 @@ export const TABLE_REGISTRY: Record<string, TableDefinition> = {
     category: "Operations & Stock",
     description: "Automated recurring stock-take schedules and team assignments.",
     defaultDensity: "comfortable",
-    defaultPageSize: 10,
+    defaultPageSize: 20,
     supportsRowNumbers: true,
     supportsZebra: true,
     columns: [
@@ -338,7 +338,7 @@ export const TABLE_REGISTRY: Record<string, TableDefinition> = {
     category: "Operations & Stock",
     description: "Customer debt repayment log with before/after balances and collector audit trail.",
     defaultDensity: "comfortable",
-    defaultPageSize: 10,
+    defaultPageSize: 20,
     supportsRowNumbers: true,
     supportsZebra: true,
     columns: [
@@ -386,7 +386,7 @@ export const TABLE_REGISTRY: Record<string, TableDefinition> = {
     category: "Operations & Stock",
     description: "Monthly facility overheads: electricity, internet, rent, water, and licenses.",
     defaultDensity: "comfortable",
-    defaultPageSize: 10,
+    defaultPageSize: 20,
     supportsRowNumbers: true,
     supportsZebra: true,
     columns: [
@@ -408,7 +408,7 @@ export const TABLE_REGISTRY: Record<string, TableDefinition> = {
     category: "Organization & Hardware",
     description: "Registered business entities, legal names, and multi-business scopes.",
     defaultDensity: "comfortable",
-    defaultPageSize: 10,
+    defaultPageSize: 20,
     supportsRowNumbers: true,
     supportsZebra: true,
     columns: [
@@ -427,7 +427,7 @@ export const TABLE_REGISTRY: Record<string, TableDefinition> = {
     category: "Organization & Hardware",
     description: "Physical branch stores, retail outlets, and geographical locations.",
     defaultDensity: "comfortable",
-    defaultPageSize: 10,
+    defaultPageSize: 20,
     supportsRowNumbers: true,
     supportsZebra: true,
     columns: [
@@ -448,7 +448,7 @@ export const TABLE_REGISTRY: Record<string, TableDefinition> = {
     category: "Organization & Hardware",
     description: "Registered point-of-sale cash registers and till stations.",
     defaultDensity: "comfortable",
-    defaultPageSize: 10,
+    defaultPageSize: 20,
     supportsRowNumbers: true,
     supportsZebra: true,
     columns: [
@@ -467,7 +467,7 @@ export const TABLE_REGISTRY: Record<string, TableDefinition> = {
     category: "Organization & Hardware",
     description: "Receipt printers, barcode scanners, and handheld mobile terminals.",
     defaultDensity: "comfortable",
-    defaultPageSize: 10,
+    defaultPageSize: 20,
     supportsRowNumbers: true,
     supportsZebra: true,
     columns: [
@@ -486,7 +486,7 @@ export const TABLE_REGISTRY: Record<string, TableDefinition> = {
     category: "Organization & Hardware",
     description: "Cashier, supervisor, and manager system user accounts and status.",
     defaultDensity: "comfortable",
-    defaultPageSize: 25,
+    defaultPageSize: 20,
     supportsRowNumbers: true,
     supportsZebra: true,
     columns: [
@@ -506,7 +506,7 @@ export const TABLE_REGISTRY: Record<string, TableDefinition> = {
     category: "Organization & Hardware",
     description: "Supported tender payment modes: Cash, M-Pesa, Card, Bank Transfer, and Credit.",
     defaultDensity: "comfortable",
-    defaultPageSize: 10,
+    defaultPageSize: 20,
     supportsRowNumbers: true,
     supportsZebra: true,
     columns: [
@@ -549,7 +549,7 @@ export const TABLE_REGISTRY: Record<string, TableDefinition> = {
     category: "Organization & Hardware",
     description: "Hospitality floor sections: Terrace, Main Hall, Rooftop Bar, and Private Dining.",
     defaultDensity: "comfortable",
-    defaultPageSize: 10,
+    defaultPageSize: 20,
     supportsRowNumbers: true,
     supportsZebra: true,
     columns: [
@@ -567,7 +567,7 @@ export const TABLE_REGISTRY: Record<string, TableDefinition> = {
     category: "Organization & Hardware",
     description: "Multi-tenant tenant organizations, billing tier, and enterprise setup.",
     defaultDensity: "comfortable",
-    defaultPageSize: 10,
+    defaultPageSize: 20,
     supportsRowNumbers: true,
     supportsZebra: true,
     columns: [

@@ -45,7 +45,7 @@ import {
 import { Plus, Pencil, Trash2 } from "lucide-react";
 import { SearchableSelect } from "@/components/SearchableSelect";
 
-const DEFAULT_PAGE_SIZE = 25;
+const DEFAULT_PAGE_SIZE = 20;
 const MAX_PAGE_SIZE = 100;
 
 export interface BusinessesListPageProps {
@@ -66,7 +66,7 @@ export function BusinessesListPage({ initialOrgId }: BusinessesListPageProps = {
   const tableCustom = useTableCustomization("businesses");
   const [selectedOrgId, setSelectedOrgId] = useState<string>(initialOrgId ?? "");
   const [page, setPage] = useState(0);
-  const [size, setSize] = usePageSizeState("businesses", DEFAULT_PAGE_SIZE, [10, 25, 50, 100]);
+  const [size, setSize] = usePageSizeState("businesses", DEFAULT_PAGE_SIZE, [10, 20, 25, 50, 100]);
   const [slideOpen, setSlideOpen] = useState(false);
   const [editingBusiness, setEditingBusiness] = useState<Business | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<Business | null>(null);
@@ -460,7 +460,7 @@ export function BusinessesListPage({ initialOrgId }: BusinessesListPageProps = {
                 onPageChange={setPage}
                 onSizeChange={handleSizeChange}
                 storageKey="businesses"
-                sizeOptions={[10, 25, 50, 100]}
+                sizeOptions={[10, 20, 25, 50, 100]}
                 onRefresh={() => void refetch()}
                 isRefreshing={isRefreshing}
               />

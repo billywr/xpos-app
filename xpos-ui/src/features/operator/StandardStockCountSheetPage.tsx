@@ -28,7 +28,8 @@ import {
   type StdStockCountSheetResponse,
 } from "@/api/stdStockCount";
 import { fetchOperatorAnalyticsSnapshot } from "@/api/operatorAnalytics";
-import { fetchDebts } from "@/api/debts";
+import { fetchDebts, type CustomerDebtResponse } from "@/api/debts";
+import { normalizeCustomerName } from "@/utils/allocateCustomerDebtPayment";
 import { formatCurrency, formatAmount } from "@/utils/formatCurrency";
 import { formatDate, formatDateTime } from "@/utils/formatDate";
 import { formatQty, formatQtyInput, formatQtyVariance, isValidQtyInput, roundQty } from "@/utils/formatQuantity";
@@ -53,6 +54,7 @@ import {
   saveStockCountDate,
 } from "@/utils/datePersistenceStorage";
 import {
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Maximize2,
@@ -80,6 +82,7 @@ import {
   TableSearchInput,
   TableSkeleton,
   ConfirmDialog,
+  CountBadge,
   tableHeadCell,
   tableBodyCellNumDebts,
   tableBodyRow,
@@ -357,6 +360,56 @@ function saveDraft(
   } catch {}
 }
 
+export interface CustomerDebtGroup {
+  key: string;
+  customerName: string;
+  customerPhone: string | null;
+  totalOutstanding: number;
+  debts: CustomerDebtResponse[];
+}
+
+export function groupDebtsByCustomerName(
+  debts: CustomerDebtResponse[]
+): CustomerDebtGroup[] {
+  const groups = new Map<string, CustomerDebtGroup>();
+  for (const d of debts) {
+    const rawName = (d.customerName ?? "").trim() || "Unknown";
+    const key = normalizeCustomerName(rawName);
+    const existing = groups.get(key);
+    if (existing) {
+      existing.totalOutstanding = roundQty(
+        existing.totalOutstanding + (d.outstanding ?? 0)
+      );
+      if (!existing.customerPhone && d.customerPhone) {
+        existing.customerPhone = d.customerPhone;
+      }
+      existing.debts.push(d);
+    } else {
+      groups.set(key, {
+        key,
+        customerName: rawName,
+        customerPhone: d.customerPhone ?? null,
+        totalOutstanding: roundQty(d.outstanding ?? 0),
+        debts: [d],
+      });
+    }
+  }
+  return Array.from(groups.values())
+    .map((group) => ({
+      ...group,
+      debts: [...group.debts].sort(
+        (a, b) =>
+          new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+      ),
+    }))
+    .sort((a, b) => {
+      if (b.totalOutstanding !== a.totalOutstanding) {
+        return b.totalOutstanding - a.totalOutstanding;
+      }
+      return a.customerName.localeCompare(b.customerName);
+    });
+}
+
 export interface StandardStockCountSheetPageProps {
   /** Override org context (for admin) */
   orgId?: string;
@@ -439,7 +492,7 @@ export function StandardStockCountSheetPage({
   const lastKeystrokeAtRef = useRef<number>(0);
   const tableCustom = useTableCustomization("std-stock-count");
   const [page, setPage] = useState(0);
-  const [pageSize, setPageSize] = usePageSizeState("std-stock-count", tableCustom.pageSize || 15, [10, 15, 25, 50, 100, 200]);
+  const [pageSize, setPageSize] = usePageSizeState("std-stock-count", tableCustom.pageSize || 20, [10, 15, 20, 25, 50, 100, 200]);
 
   useEffect(() => {
     if (!hasStoredTablePageSize("std-stock-count") && tableCustom.pageSize && tableCustom.pageSize > 0) {
@@ -447,6 +500,9 @@ export function StandardStockCountSheetPage({
     }
   }, [tableCustom.pageSize]);
   const [debtModal, setDebtModal] = useState<"day" | "all" | null>(null);
+  const [expandedDebtGroups, setExpandedDebtGroups] = useState<Set<string>>(
+    () => new Set()
+  );
   const [tableExpanded, setTableExpanded] = useState(false);
   const [recordPreview, setRecordPreview] = useState<StdStockCountSalesPreviewResponse | null>(
     null
@@ -548,6 +604,24 @@ export function StandardStockCountSheetPage({
   const allDebts = allDebtsPage?.content ?? [];
   const dayDebtsTotal = dayDebts.reduce((s, d) => s + (d.outstanding ?? 0), 0);
   const allDebtsTotal = allDebts.reduce((s, d) => s + (d.outstanding ?? 0), 0);
+  const groupedModalDebts = useMemo(
+    () =>
+      groupDebtsByCustomerName(debtModal === "day" ? dayDebts : allDebts),
+    [debtModal, dayDebts, allDebts]
+  );
+
+  useEffect(() => {
+    setExpandedDebtGroups(new Set());
+  }, [debtModal]);
+
+  const toggleDebtGroup = useCallback((key: string) => {
+    setExpandedDebtGroups((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  }, []);
 
   function parseClosing(
     itemId: string,
@@ -2174,7 +2248,7 @@ export function StandardStockCountSheetPage({
                     setPage(0);
                   }}
                   storageKey="std-stock-count"
-                  sizeOptions={[10, 15, 25, 50, 100, 200]}
+                  sizeOptions={[10, 15, 20, 25, 50, 100, 200]}
                   onRefresh={() => void refetch()}
                   isRefreshing={isRefreshing}
                 />
@@ -2264,6 +2338,7 @@ export function StandardStockCountSheetPage({
       <Modal
         open={debtModal !== null}
         onClose={() => setDebtModal(null)}
+        maxWidth="max-w-3xl"
         title={
           debtModal === "day"
             ? `Debtors — ${dateStr}`
@@ -2275,28 +2350,109 @@ export function StandardStockCountSheetPage({
       >
         <div className="-m-5 flex flex-col">
           <div className="max-h-[60vh] overflow-y-auto px-5 py-4">
-            {(debtModal === "day" ? dayDebts : allDebts).length === 0 ? (
+            {groupedModalDebts.length === 0 ? (
               <p className="py-6 text-center text-slate-500 dark:text-slate-400">No debtors</p>
             ) : (
               <div className="space-y-2">
-                {(debtModal === "day" ? dayDebts : allDebts).map((d) => (
-                  <div key={d.id} className="flex items-center justify-between gap-3 rounded-xl bg-slate-50 px-4 py-3 dark:bg-slate-700/50">
-                    <div className="min-w-0">
-                      <p className="font-semibold text-slate-900 dark:text-white">{d.customerName}</p>
-                      <p className="text-sm text-slate-500 dark:text-slate-400">
-                        {d.customerPhone ?? "—"} · Issued by: {d.issuedBy ?? "—"} · Due: {formatDate(d.dueDate)}
-                        {debtModal === "all" ? ` · Recorded: ${formatDate(d.createdAt)}` : ""}
-                      </p>
+                {groupedModalDebts.map((group) => {
+                  const isMulti = group.debts.length > 1;
+                  const isExpanded = expandedDebtGroups.has(group.key);
+                  const singleDebt = !isMulti ? group.debts[0] : null;
+                  return (
+                    <div
+                      key={group.key}
+                      className="rounded-xl bg-slate-50 dark:bg-slate-700/50"
+                    >
+                      {isMulti ? (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => toggleDebtGroup(group.key)}
+                            aria-expanded={isExpanded}
+                            className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition hover:bg-slate-100/80 dark:hover:bg-slate-700/80 rounded-xl"
+                          >
+                            <div className="min-w-0 flex-1">
+                              <div className="flex flex-wrap items-center gap-2">
+                                {isExpanded ? (
+                                  <ChevronDown className="h-4 w-4 shrink-0 text-slate-500 dark:text-slate-400" />
+                                ) : (
+                                  <ChevronRight className="h-4 w-4 shrink-0 text-slate-500 dark:text-slate-400" />
+                                )}
+                                <span className="font-semibold text-slate-900 dark:text-white">
+                                  {group.customerName}
+                                </span>
+                                <CountBadge
+                                  count={group.debts.length}
+                                  variant="amber"
+                                  size="sm"
+                                  title={`${group.debts.length} debt entries`}
+                                />
+                              </div>
+                              <p className="mt-0.5 pl-6 text-sm text-slate-500 dark:text-slate-400">
+                                {group.customerPhone ?? "—"}
+                                {debtModal === "all"
+                                  ? ` · Latest: ${formatDate(group.debts[0].createdAt)}`
+                                  : ""}
+                              </p>
+                            </div>
+                            <span className="shrink-0 text-lg font-bold tabular-nums text-amber-600 dark:text-amber-400">
+                              {formatCurrency(group.totalOutstanding)}
+                            </span>
+                          </button>
+                          {isExpanded && (
+                            <div className="divide-y divide-slate-200/70 border-t border-slate-200/70 px-4 py-1 dark:divide-slate-600/60 dark:border-slate-600/60">
+                              {group.debts.map((d) => (
+                                <div
+                                  key={d.id}
+                                  className="flex items-center justify-between gap-3 py-2 pl-6 text-sm"
+                                >
+                                  <p className="min-w-0 text-slate-600 dark:text-slate-300">
+                                    {d.customerPhone ?? "—"} · Issued by:{" "}
+                                    {d.issuedBy ?? "—"} · Due:{" "}
+                                    {formatDate(d.dueDate)}
+                                    {debtModal === "all"
+                                      ? ` · Recorded: ${formatDate(d.createdAt)}`
+                                      : ""}
+                                  </p>
+                                  <span className="shrink-0 font-semibold tabular-nums text-amber-600 dark:text-amber-400">
+                                    {formatCurrency(d.outstanding)}
+                                  </span>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </>
+                      ) : (
+                        <div className="flex items-center justify-between gap-3 px-4 py-3">
+                          <div className="min-w-0">
+                            <p className="font-semibold text-slate-900 dark:text-white">
+                              {group.customerName}
+                            </p>
+                            <p className="text-sm text-slate-500 dark:text-slate-400">
+                              {singleDebt?.customerPhone ?? "—"} · Issued by:{" "}
+                              {singleDebt?.issuedBy ?? "—"} · Due:{" "}
+                              {formatDate(singleDebt?.dueDate)}
+                              {debtModal === "all"
+                                ? ` · Recorded: ${formatDate(singleDebt?.createdAt)}`
+                                : ""}
+                            </p>
+                          </div>
+                          <span className="shrink-0 text-lg font-bold tabular-nums text-amber-600 dark:text-amber-400">
+                            {formatCurrency(group.totalOutstanding)}
+                          </span>
+                        </div>
+                      )}
                     </div>
-                    <span className="shrink-0 text-lg font-bold tabular-nums text-amber-600 dark:text-amber-400">
-                      {formatCurrency(d.outstanding)}
-                    </span>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>
-          <div className="border-t border-slate-200 px-5 py-3 text-right dark:border-slate-700">
+          <div className="flex items-center justify-between border-t border-slate-200 px-5 py-3 dark:border-slate-700">
+            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 dark:text-slate-400">
+              <span>Debtors</span>
+              <CountBadge count={groupedModalDebts.length} variant="neutral" size="sm" />
+            </span>
             <span className="text-sm font-bold text-slate-900 dark:text-white">
               Total: {formatCurrency(debtModal === "day" ? dayDebtsTotal : allDebtsTotal)}
             </span>

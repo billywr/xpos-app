@@ -94,7 +94,7 @@ export function Modal({
       <div
         className={cn(
           modalPanel,
-          "overflow-hidden max-h-[92vh] max-w-[95vw]",
+          "overflow-hidden max-h-[92vh]",
           maxWidth,
           scrollable && cn("flex flex-col overflow-hidden", scrollMaxHeight),
           className

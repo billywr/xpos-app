@@ -444,8 +444,8 @@ describe("DebtsAndExpensesPage debt repayment history", () => {
     expect(screen.getByText(/^total repaid$/i)).toBeInTheDocument();
   });
 
-  it("paginates repayments with a default page size of 10", async () => {
-    const repayments = Array.from({ length: 12 }, (_, i) => ({
+  it("paginates repayments with a default page size of 20", async () => {
+    const repayments = Array.from({ length: 22 }, (_, i) => ({
       id: `rep-${i + 1}`,
       paymentBatchId: `batch-${i + 1}`,
       debtId: `debt-${i + 1}`,
@@ -488,18 +488,18 @@ describe("DebtsAndExpensesPage debt repayment history", () => {
     await waitFor(() => {
       expect(screen.getByText("Customer 1")).toBeInTheDocument();
     });
-    expect(screen.getByText("Customer 10")).toBeInTheDocument();
-    expect(screen.queryByText("Customer 11")).not.toBeInTheDocument();
-    expect(screen.getByLabelText("Items per page")).toHaveValue("10 / pg");
+    expect(screen.getByText("Customer 20")).toBeInTheDocument();
+    expect(screen.queryByText("Customer 21")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Items per page")).toHaveValue("20 / pg");
 
     const nextPageBtn = screen.getByRole("button", { name: "Next page" });
     fireEvent.click(nextPageBtn);
 
     await waitFor(() => {
-      expect(screen.getByText("Customer 11")).toBeInTheDocument();
-      expect(screen.getByText("Customer 12")).toBeInTheDocument();
+      expect(screen.getByText("Customer 21")).toBeInTheDocument();
+      expect(screen.getByText("Customer 22")).toBeInTheDocument();
     });
-    expect(screen.getAllByRole("cell")[0]).toHaveTextContent("11");
+    expect(screen.getAllByRole("cell")[0]).toHaveTextContent("21");
     expect(screen.queryByText("Customer 1")).not.toBeInTheDocument();
   });
 

@@ -45,7 +45,7 @@ import {
 import { Plus, Pencil, Trash2 } from "lucide-react";
 import { SearchableSelect } from "@/components/SearchableSelect";
 
-const DEFAULT_PAGE_SIZE = 25;
+const DEFAULT_PAGE_SIZE = 20;
 const MAX_PAGE_SIZE = 100;
 const CATEGORY_TYPES = ["PRODUCT", "MENU", "SERVICE"] as const;
 
@@ -68,7 +68,7 @@ export function CategoriesListPage({ initialOrgId, onOrgChange }: CategoriesList
   const tableCustom = useTableCustomization("categories");
   const [selectedOrgId, setSelectedOrgId] = useState<string>(initialOrgId ?? "");
   const [page, setPage] = useState(0);
-  const [size, setSize] = usePageSizeState("categories", tableCustom.pageSize || DEFAULT_PAGE_SIZE, [10, 25, 50, 100]);
+  const [size, setSize] = usePageSizeState("categories", tableCustom.pageSize || DEFAULT_PAGE_SIZE, [10, 20, 25, 50, 100]);
 
   useEffect(() => {
     if (!hasStoredTablePageSize("categories") && tableCustom.pageSize && tableCustom.pageSize > 0) {
@@ -542,7 +542,7 @@ export function CategoriesListPage({ initialOrgId, onOrgChange }: CategoriesList
                 onPageChange={setPage}
                 onSizeChange={handleSizeChange}
                 storageKey="categories"
-                sizeOptions={[10, 25, 50, 100]}
+                sizeOptions={[10, 20, 25, 50, 100]}
                 onRefresh={() => void refetch()}
                 isRefreshing={isRefreshing}
               />

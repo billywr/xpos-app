@@ -2016,6 +2016,17 @@ describe("GoodsReceiptPage Intelligence & Filters", () => {
       expect(within(headerTotal).getByLabelText("1 items")).toHaveTextContent("1");
     });
   });
+
+  it("displays default 20 / pg in the pagination page size dropdown", async () => {
+    wrap(<GoodsReceiptPage initialOrgId="org-1" initialBranchId="branch-1" />);
+
+    await waitFor(() => {
+      expect(screen.getByText("Guinness bottle")).toBeInTheDocument();
+    });
+
+    const pageSizeSelect = screen.getByLabelText("Items per page");
+    expect(pageSizeSelect).toHaveValue("20 / pg");
+  });
 });
 
 

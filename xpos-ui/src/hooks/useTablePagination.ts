@@ -13,7 +13,7 @@ export interface UseTablePaginationOptions {
 
 export function useTablePagination({
   tableKey,
-  defaultPageSize = 25,
+  defaultPageSize = 20,
   sizeOptions,
   initialPage = 0,
 }: UseTablePaginationOptions = {}) {

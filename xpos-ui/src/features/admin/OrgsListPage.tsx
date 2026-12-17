@@ -36,7 +36,7 @@ import {
 import { Plus, Pencil, Ban, Trash2 } from "lucide-react";
 import { SearchableSelect } from "@/components/SearchableSelect";
 
-const DEFAULT_PAGE_SIZE = 25;
+const DEFAULT_PAGE_SIZE = 20;
 const MAX_PAGE_SIZE = 100;
 
 const ORG_STATUS_OPTIONS = [
@@ -55,7 +55,7 @@ export function OrgsListPage() {
   const queryClient = useQueryClient();
   const toast = useToast();
   const [page, setPage] = useState(0);
-  const [size, setSize] = usePageSizeState("orgs", DEFAULT_PAGE_SIZE, [10, 25, 50, 100]);
+  const [size, setSize] = usePageSizeState("orgs", DEFAULT_PAGE_SIZE, [10, 20, 25, 50, 100]);
   const [slideOpen, setSlideOpen] = useState(false);
   const [editingOrg, setEditingOrg] = useState<Org | null>(null);
   const [confirmDeactivate, setConfirmDeactivate] = useState<Org | null>(null);
@@ -393,7 +393,7 @@ export function OrgsListPage() {
             onPageChange={setPage}
             onSizeChange={handleSizeChange}
             storageKey="orgs"
-            sizeOptions={[10, 25, 50, 100]}
+            sizeOptions={[10, 20, 25, 50, 100]}
             onRefresh={() => void refetch()}
             isRefreshing={isRefreshing}
           />

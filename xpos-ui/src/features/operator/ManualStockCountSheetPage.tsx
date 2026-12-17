@@ -217,7 +217,7 @@ export function ManualStockCountSheetPage() {
   const [localRows, setLocalRows] = useState<LocalRow[]>([]);
   const [hydratedForDate, setHydratedForDate] = useState<string | null>(null);
   const [page, setPage] = useState(0);
-  const [pageSize, setPageSize] = usePageSizeState("manual-stock-count", 15, [10, 15, 25, 50, 100]);
+  const [pageSize, setPageSize] = usePageSizeState("manual-stock-count", 20, [10, 15, 20, 25, 50, 100]);
   const [addModal, setAddModal] = useState<"catalog" | "custom" | null>(null);
   const [catalogItemId, setCatalogItemId] = useState("");
   const [customName, setCustomName] = useState("");
@@ -813,7 +813,7 @@ export function ManualStockCountSheetPage() {
                     setPage(0);
                   }}
                   storageKey="manual-stock-count"
-                  sizeOptions={[10, 15, 25, 50, 100]}
+                  sizeOptions={[10, 15, 20, 25, 50, 100]}
                   onRefresh={() => void refetch()}
                   isRefreshing={isFetching}
                 />

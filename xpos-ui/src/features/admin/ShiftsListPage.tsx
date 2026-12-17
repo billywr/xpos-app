@@ -39,7 +39,7 @@ import {
   setStoredTablePageSize,
 } from "@/utils/tablePaginationStorage";
 
-const DEFAULT_PAGE_SIZE = 25;
+const DEFAULT_PAGE_SIZE = 20;
 const alignClass = (a: "left" | "center" | "right") =>
   a === "right" ? "text-right" : a === "center" ? "text-center" : "text-left";
 const MAX_PAGE_SIZE = 100;
@@ -59,7 +59,7 @@ export function ShiftsListPage() {
   const [selectedOrgId, setSelectedOrgId] = useState<string>("");
   const [selectedBranchId, setSelectedBranchId] = useState<string>("");
   const [page, setPage] = useState(0);
-  const [size, setSize] = usePageSizeState("shifts", DEFAULT_PAGE_SIZE, [10, 25, 50, 100]);
+  const [size, setSize] = usePageSizeState("shifts", DEFAULT_PAGE_SIZE, [10, 20, 25, 50, 100]);
 
   const { data: orgsData } = useQuery({
     queryKey: ["admin-orgs", token],
@@ -357,7 +357,7 @@ export function ShiftsListPage() {
                 onPageChange={setPage}
                 onSizeChange={handleSizeChange}
                 storageKey="shifts"
-                sizeOptions={[10, 25, 50, 100]}
+                sizeOptions={[10, 20, 25, 50, 100]}
                 onRefresh={() => void refetch()}
                 isRefreshing={isRefreshing}
               />

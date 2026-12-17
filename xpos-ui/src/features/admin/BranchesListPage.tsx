@@ -48,7 +48,7 @@ import {
 import { Plus, Pencil, Ban, Trash2 } from "lucide-react";
 import { SearchableSelect } from "@/components/SearchableSelect";
 
-const DEFAULT_PAGE_SIZE = 25;
+const DEFAULT_PAGE_SIZE = 20;
 const MAX_PAGE_SIZE = 100;
 const DEFAULT_TIMEZONE = "Africa/Nairobi";
 const DEFAULT_CURRENCY = "KES";
@@ -71,7 +71,7 @@ export function BranchesListPage({ initialOrgId }: BranchesListPageProps = {}) {
   const toast = useToast();
   const [selectedOrgId, setSelectedOrgId] = useState<string>(initialOrgId ?? "");
   const [page, setPage] = useState(0);
-  const [size, setSize] = usePageSizeState("branches", DEFAULT_PAGE_SIZE, [10, 25, 50, 100]);
+  const [size, setSize] = usePageSizeState("branches", DEFAULT_PAGE_SIZE, [10, 20, 25, 50, 100]);
   const [slideOpen, setSlideOpen] = useState(false);
   const [editingBranch, setEditingBranch] = useState<Branch | null>(null);
   const [confirmDeactivate, setConfirmDeactivate] = useState<Branch | null>(null);
@@ -569,7 +569,7 @@ export function BranchesListPage({ initialOrgId }: BranchesListPageProps = {}) {
                 onPageChange={setPage}
                 onSizeChange={handleSizeChange}
                 storageKey="branches"
-                sizeOptions={[10, 25, 50, 100]}
+                sizeOptions={[10, 20, 25, 50, 100]}
                 onRefresh={() => void refetch()}
                 isRefreshing={isRefreshing}
               />

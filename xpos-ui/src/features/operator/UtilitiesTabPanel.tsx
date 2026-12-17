@@ -124,8 +124,8 @@ export function UtilitiesTabPanel({
   const [search, setSearch] = useState("");
   const [activeFilter, setActiveFilter] = useState<"all" | "active" | "inactive">("all");
   const [page, setPage] = useState(0);
-  const DEFAULT_PAGE_SIZE = 50;
-  const PAGE_SIZE_OPTIONS = [10, 25, 50, 100];
+  const DEFAULT_PAGE_SIZE = 20;
+  const PAGE_SIZE_OPTIONS = [10, 20, 25, 50, 100];
   const tableCustom = useTableCustomization("recurring-utilities");
   const [pageSize, setPageSize] = usePageSizeState("utilities", DEFAULT_PAGE_SIZE, PAGE_SIZE_OPTIONS);
 

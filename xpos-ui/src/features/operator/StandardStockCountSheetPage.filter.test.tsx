@@ -14,6 +14,7 @@ import {
   shouldAutoSyncClosing,
   defaultClosingFromRow,
   computeRow,
+  groupDebtsByCustomerName,
 } from "./StandardStockCountSheetPage";
 import * as stdApi from "@/api/stdStockCount";
 import type { StdStockCountRowResponse } from "@/api/stdStockCount";
@@ -3177,6 +3178,174 @@ describe("StandardStockCountSheetPage rapid input & keyboard flow", () => {
       // Today Debts and Total Debts are 0 in default mock, so they shouldn't be rendered
       expect(screen.queryByText("Today Debts")).not.toBeInTheDocument();
       expect(screen.queryByText("Total Debts")).not.toBeInTheDocument();
+    });
+  });
+
+  describe("StandardStockCountSheetPage grouped debtors modal", () => {
+    it("groupDebtsByCustomerName merges customer names case-insensitively and sorts by total descending", () => {
+      const grouped = groupDebtsByCustomerName([
+        {
+          id: "d1",
+          customerId: "c1",
+          customerName: "Davy",
+          customerPhone: null,
+          saleId: null,
+          amount: 100,
+          amountSettled: 0,
+          outstanding: 100,
+          currency: "KES",
+          dueDate: null,
+          status: "OPEN",
+          notes: null,
+          issuedBy: "billy",
+          createdByStaffUserId: "u1",
+          createdAt: "2026-12-14T10:00:00Z",
+        },
+        {
+          id: "d2",
+          customerId: "c2",
+          customerName: "Sam",
+          customerPhone: "0701757869",
+          saleId: null,
+          amount: 500,
+          amountSettled: 0,
+          outstanding: 500,
+          currency: "KES",
+          dueDate: null,
+          status: "OPEN",
+          notes: null,
+          issuedBy: "billy",
+          createdByStaffUserId: "u1",
+          createdAt: "2026-12-15T10:00:00Z",
+        },
+        {
+          id: "d3",
+          customerId: "c2",
+          customerName: " sam ",
+          customerPhone: null,
+          saleId: null,
+          amount: 250,
+          amountSettled: 0,
+          outstanding: 250,
+          currency: "KES",
+          dueDate: null,
+          status: "PARTIAL",
+          notes: null,
+          issuedBy: "happy",
+          createdByStaffUserId: "u1",
+          createdAt: "2026-12-16T10:00:00Z",
+        },
+      ]);
+
+      expect(grouped).toHaveLength(2);
+      expect(grouped[0].customerName).toBe("Sam");
+      expect(grouped[0].totalOutstanding).toBe(750);
+      expect(grouped[0].customerPhone).toBe("0701757869");
+      expect(grouped[0].debts).toHaveLength(2);
+      expect(grouped[1].customerName).toBe("Davy");
+      expect(grouped[1].totalOutstanding).toBe(100);
+    });
+
+    it("renders grouped debtors by name with CountBadge and expands multi-debt entries on click", async () => {
+      vi.mocked(debtsApi.fetchDebts).mockImplementation(async (_t, _o, _b, opts) => {
+        const isDay = Boolean(opts?.fromDate);
+        if (isDay) {
+          return {
+            content: [],
+            totalElements: 0,
+            totalPages: 0,
+            number: 0,
+            size: 500,
+            first: true,
+            last: true,
+          };
+        }
+        return {
+          content: [
+            {
+              id: "d1",
+              customerId: "c1",
+              customerName: "Davy",
+              customerPhone: "545",
+              saleId: null,
+              amount: 250,
+              amountSettled: 0,
+              outstanding: 250,
+              currency: "KES",
+              dueDate: "2026-12-08",
+              status: "OPEN",
+              notes: null,
+              issuedBy: "billy",
+              createdByStaffUserId: "u1",
+              createdAt: "2026-12-16T10:00:00Z",
+            },
+            {
+              id: "d2",
+              customerId: "c2",
+              customerName: "Sam",
+              customerPhone: "0701757869",
+              saleId: null,
+              amount: 500,
+              amountSettled: 0,
+              outstanding: 500,
+              currency: "KES",
+              dueDate: "2026-12-10",
+              status: "OPEN",
+              notes: null,
+              issuedBy: "billy",
+              createdByStaffUserId: "u1",
+              createdAt: "2026-12-15T10:00:00Z",
+            },
+            {
+              id: "d3",
+              customerId: "c2",
+              customerName: "Sam",
+              customerPhone: "0701757869",
+              saleId: null,
+              amount: 250,
+              amountSettled: 0,
+              outstanding: 250,
+              currency: "KES",
+              dueDate: "2026-12-12",
+              status: "OPEN",
+              notes: null,
+              issuedBy: "happy",
+              createdByStaffUserId: "u1",
+              createdAt: "2026-12-16T10:00:00Z",
+            },
+          ],
+          totalElements: 3,
+          totalPages: 1,
+          number: 0,
+          size: 500,
+          first: true,
+          last: true,
+        };
+      });
+
+      wrap(<StandardStockCountSheetPage />);
+
+      await waitFor(() => {
+        expect(screen.getByText("Total debts")).toBeInTheDocument();
+      });
+
+      fireEvent.click(screen.getByText("Total debts"));
+
+      const dialog = await screen.findByRole("dialog");
+      expect(within(dialog).getByText("All outstanding debtors")).toBeInTheDocument();
+      expect(dialog.querySelector(".max-w-3xl")).toBeTruthy();
+
+      // Sam appears once as a grouped button with combined total 750 and count badge 2
+      expect(within(dialog).getAllByText("Sam")).toHaveLength(1);
+      expect(within(dialog).getByText(/750/)).toBeInTheDocument();
+      expect(within(dialog).getByTitle("2 debt entries")).toHaveTextContent("2");
+
+      // Individual issuer breakdown is hidden until expanded
+      expect(within(dialog).queryByText(/Issued by: happy/)).not.toBeInTheDocument();
+
+      fireEvent.click(within(dialog).getByRole("button", { name: /Sam/i }));
+
+      expect(within(dialog).getByText(/Issued by: happy/)).toBeInTheDocument();
     });
   });
 });

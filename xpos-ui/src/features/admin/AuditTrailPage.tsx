@@ -151,7 +151,7 @@ export function AuditTrailPage() {
   const toast = useToast();
 
   const [page, setPage] = useState(0);
-  const [size, setSize] = useState(25);
+  const [size, setSize] = useState(20);
   const [sortColumn, setSortColumn] = useState<string>("createdAt");
   const [sortDirection, setSortDirection] = useState<SortDirection>("desc");
 

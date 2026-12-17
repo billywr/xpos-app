@@ -70,7 +70,7 @@ import {
 import { BARCODE_ITEMS, isBarcodeVisible } from "@/config/barcodeVisibility";
 import { getSuggestedStockReceiptQty } from "@/config/goodsReceiptSettings";
 
-const DEFAULT_PAGE_SIZE = 15;
+const DEFAULT_PAGE_SIZE = 20;
 const MAX_PAGE_SIZE = 100;
 const ITEMS_FETCH_PAGE_SIZE = 500;
 const ITEM_TYPES = ["STOCK", "SERVICE", "MENU", "BUNDLE"] as const;
@@ -134,7 +134,7 @@ export function ItemsListPage({ initialOrgId, onOrgChange }: ItemsListPageProps 
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, [categoryFilterOpen]);
   const tableCustom = useTableCustomization("items");
-  const [size, setSize] = usePageSizeState("items", tableCustom.pageSize || DEFAULT_PAGE_SIZE, [10, 15, 25, 50, 100]);
+  const [size, setSize] = usePageSizeState("items", tableCustom.pageSize || DEFAULT_PAGE_SIZE, [10, 15, 20, 25, 50, 100]);
 
   useEffect(() => {
     if (!hasStoredTablePageSize("items") && tableCustom.pageSize && tableCustom.pageSize > 0) {
@@ -1284,7 +1284,7 @@ export function ItemsListPage({ initialOrgId, onOrgChange }: ItemsListPageProps 
                 onPageChange={setPage}
                 onSizeChange={handleSizeChange}
                 storageKey="items"
-                sizeOptions={[10, 15, 25, 50, 100]}
+                sizeOptions={[10, 15, 20, 25, 50, 100]}
                 onRefresh={() => void refetch()}
                 isRefreshing={isRefreshing}
               />

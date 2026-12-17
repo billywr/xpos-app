@@ -48,7 +48,7 @@ import {
 import { Plus, Power, PowerOff, Trash2 } from "lucide-react";
 import { SearchableSelect } from "@/components/SearchableSelect";
 
-const DEFAULT_PAGE_SIZE = 25;
+const DEFAULT_PAGE_SIZE = 20;
 const MAX_PAGE_SIZE = 100;
 
 export interface DevicesListPageProps {
@@ -67,7 +67,7 @@ export function DevicesListPage({ initialOrgId }: DevicesListPageProps = {}) {
   const toast = useToast();
   const [selectedOrgId, setSelectedOrgId] = useState<string>(initialOrgId ?? "");
   const [page, setPage] = useState(0);
-  const [size, setSize] = usePageSizeState("devices", DEFAULT_PAGE_SIZE, [10, 25, 50, 100]);
+  const [size, setSize] = usePageSizeState("devices", DEFAULT_PAGE_SIZE, [10, 20, 25, 50, 100]);
   const [slideOpen, setSlideOpen] = useState(false);
   const [confirmActivate, setConfirmActivate] = useState<DeviceRegistration | null>(null);
   const [confirmDeactivate, setConfirmDeactivate] = useState<DeviceRegistration | null>(null);
@@ -495,7 +495,7 @@ export function DevicesListPage({ initialOrgId }: DevicesListPageProps = {}) {
                 onPageChange={setPage}
                 onSizeChange={handleSizeChange}
                 storageKey="devices"
-                sizeOptions={[10, 25, 50, 100]}
+                sizeOptions={[10, 20, 25, 50, 100]}
                 onRefresh={() => void refetch()}
                 isRefreshing={isRefreshing}
               />

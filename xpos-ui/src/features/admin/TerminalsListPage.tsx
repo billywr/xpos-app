@@ -52,7 +52,7 @@ import {
 import { Plus, Pencil, Smartphone, Trash2 } from "lucide-react";
 import { SearchableSelect } from "@/components/SearchableSelect";
 
-const DEFAULT_PAGE_SIZE = 25;
+const DEFAULT_PAGE_SIZE = 20;
 const MAX_PAGE_SIZE = 100;
 
 export interface TerminalsListPageProps {
@@ -72,7 +72,7 @@ export function TerminalsListPage({ initialOrgId }: TerminalsListPageProps = {})
   const [selectedOrgId, setSelectedOrgId] = useState<string>(initialOrgId ?? "");
   const [selectedBranchId, setSelectedBranchId] = useState<string>("");
   const [page, setPage] = useState(0);
-  const [size, setSize] = usePageSizeState("terminals", DEFAULT_PAGE_SIZE, [10, 25, 50, 100]);
+  const [size, setSize] = usePageSizeState("terminals", DEFAULT_PAGE_SIZE, [10, 20, 25, 50, 100]);
   const [slideOpen, setSlideOpen] = useState(false);
   const [editingTerminal, setEditingTerminal] = useState<Terminal | null>(null);
   const [bindSlideOpen, setBindSlideOpen] = useState(false);
@@ -579,7 +579,7 @@ export function TerminalsListPage({ initialOrgId }: TerminalsListPageProps = {})
                 onPageChange={setPage}
                 onSizeChange={handleSizeChange}
                 storageKey="terminals"
-                sizeOptions={[10, 25, 50, 100]}
+                sizeOptions={[10, 20, 25, 50, 100]}
                 onRefresh={() => void refetch()}
                 isRefreshing={isRefreshing}
               />

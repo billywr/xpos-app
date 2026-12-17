@@ -57,7 +57,7 @@ import {
 import { Plus, Pencil, Power, PowerOff, Trash2, Loader2 } from "lucide-react";
 import { SearchableSelect } from "@/components/SearchableSelect";
 
-const DEFAULT_PAGE_SIZE = 25;
+const DEFAULT_PAGE_SIZE = 20;
 const MAX_PAGE_SIZE = 100;
 
 export interface StaffListPageProps {
@@ -76,7 +76,7 @@ export function StaffListPage({ initialOrgId }: StaffListPageProps = {}) {
   const tableCustom = useTableCustomization("staff");
   const [selectedOrgId, setSelectedOrgId] = useState<string>(initialOrgId ?? "");
   const [page, setPage] = useState(0);
-  const [size, setSize] = usePageSizeState("staff", tableCustom.pageSize || DEFAULT_PAGE_SIZE, [10, 25, 50, 100]);
+  const [size, setSize] = usePageSizeState("staff", tableCustom.pageSize || DEFAULT_PAGE_SIZE, [10, 20, 25, 50, 100]);
 
   useEffect(() => {
     if (!hasStoredTablePageSize("staff") && tableCustom.pageSize && tableCustom.pageSize > 0) {
@@ -684,7 +684,7 @@ export function StaffListPage({ initialOrgId }: StaffListPageProps = {}) {
                 onPageChange={setPage}
                 onSizeChange={handleSizeChange}
                 storageKey="staff"
-                sizeOptions={[10, 25, 50, 100]}
+                sizeOptions={[10, 20, 25, 50, 100]}
                 onRefresh={() => void refetch()}
                 isRefreshing={isRefreshing}
               />

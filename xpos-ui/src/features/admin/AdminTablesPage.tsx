@@ -44,7 +44,7 @@ import { useToast } from "@/contexts/ToastContext";
 import { Plus, Pencil } from "lucide-react";
 import { SearchableSelect } from "@/components/SearchableSelect";
 
-const DEFAULT_PAGE_SIZE = 25;
+const DEFAULT_PAGE_SIZE = 20;
 const TABLE_AREA_SORT = {
   name: (row: TableArea) => row.name,
 };

@@ -86,7 +86,8 @@ import {
   saveGoodsReceiptFilterRange,
 } from "@/utils/datePersistenceStorage";
 
-const DEFAULT_PAGE_SIZE = 15;
+const DEFAULT_PAGE_SIZE = 20;
+const STOCK_PAGE_SIZE_OPTIONS = [10, 15, 20, 25, 50, 100];
 const GRN_FETCH_PAGE_SIZE = 500;
 /** Recent active receipts while slide-over is open (to hide items already received today elsewhere). */
 const GRN_RECEIVE_CONTEXT_PAGE_SIZE = 400;
@@ -370,7 +371,7 @@ export function GoodsReceiptPage({
 
   const [filterSupplierId, setFilterSupplierId] = useState<string>("");
   const [page, setPage] = useState(0);
-  const [size, setSize] = usePageSizeState("stock-receipt", tableCustom.pageSize || DEFAULT_PAGE_SIZE, [10, 15, 25, 50, 100]);
+  const [size, setSize] = usePageSizeState("stock-receipt", tableCustom.pageSize || DEFAULT_PAGE_SIZE, STOCK_PAGE_SIZE_OPTIONS);
 
   useEffect(() => {
     if (!hasStoredTablePageSize("stock-receipt") && tableCustom.pageSize && tableCustom.pageSize > 0) {
@@ -2075,7 +2076,7 @@ export function GoodsReceiptPage({
                     setPage(0);
                   }}
                   storageKey="stock-receipt"
-                  sizeOptions={[10, 15, 25, 50, 100]}
+                  sizeOptions={STOCK_PAGE_SIZE_OPTIONS}
                   onRefresh={() => void refetch()}
                   isRefreshing={isFetching}
                 />

@@ -33,7 +33,7 @@ export function Pagination({
   totalElements,
   onPageChange,
   onSizeChange,
-  sizeOptions = [10, 25, 50, 100],
+  sizeOptions = [10, 20, 25, 50, 100],
   position = "bottom",
   storageKey,
   onRefresh,
@@ -42,6 +42,10 @@ export function Pagination({
   const totalPages = Math.max(1, Math.ceil(totalElements / size));
   const first = totalElements === 0 ? 0 : page * size + 1;
   const last = Math.min((page + 1) * size, totalElements);
+  const effectiveSizeOptions =
+    size > 0 && !sizeOptions.includes(size)
+      ? [...sizeOptions, size].sort((a, b) => a - b)
+      : sizeOptions;
 
   const borderClass =
     position === "top"
@@ -59,7 +63,7 @@ export function Pagination({
         {onSizeChange && (
           <SearchableSelect
             aria-label="Items per page"
-            options={sizeOptions.map((n) => ({
+            options={effectiveSizeOptions.map((n) => ({
               value: String(n),
               label: `${n} / pg`,
             }))}

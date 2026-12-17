@@ -46,7 +46,7 @@ import {
   setStoredTablePageSize,
 } from "@/utils/tablePaginationStorage";
 
-const DEFAULT_PAGE_SIZE = 10;
+const DEFAULT_PAGE_SIZE = 20;
 const STOCK_COUNT_SESSION_SORT = {
   startedAt: (row: StockCountSessionResponse) => row.startedAt,
   sourceType: (row: StockCountSessionResponse) => row.sourceType,
@@ -67,7 +67,7 @@ export function StockCountSessionsPage() {
   const [selectedOrgId, setSelectedOrgId] = useState<string>("");
   const [selectedBranchId, setSelectedBranchId] = useState<string>("");
   const [page, setPage] = useState(0);
-  const [size, setSize] = usePageSizeState("stock-count-sessions", DEFAULT_PAGE_SIZE, [10, 25, 50, 100]);
+  const [size, setSize] = usePageSizeState("stock-count-sessions", DEFAULT_PAGE_SIZE, [10, 20, 25, 50, 100]);
   const [sessionToDelete, setSessionToDelete] =
     useState<StockCountSessionResponse | null>(null);
   const [pdfLoadingSessionId, setPdfLoadingSessionId] = useState<string | null>(
@@ -469,7 +469,7 @@ export function StockCountSessionsPage() {
                     setPage(0);
                   }}
                   storageKey="stock-count-sessions"
-                  sizeOptions={[10, 25, 50, 100]}
+                  sizeOptions={[10, 20, 25, 50, 100]}
                   onRefresh={() => void refetch()}
                   isRefreshing={isFetching}
                 />

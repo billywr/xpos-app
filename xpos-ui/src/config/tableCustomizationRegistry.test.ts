@@ -62,7 +62,9 @@ describe("tableCustomizationRegistry", () => {
     expect(tableIds).toContain("staff");
   });
 
-  it("sets standard stock taking default page size to 15", () => {
-    expect(TABLE_REGISTRY["std-stock-count"]?.defaultPageSize).toBe(15);
+  it("sets default page size to 20 consistently across all tables", () => {
+    for (const def of TABLE_LIST) {
+      expect(def.defaultPageSize).toBe(20);
+    }
   });
 });

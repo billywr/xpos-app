@@ -48,7 +48,7 @@ import {
 import { Plus, Truck, Pencil, Trash2 } from "lucide-react";
 import { SearchableSelect } from "@/components/SearchableSelect";
 
-const DEFAULT_PAGE_SIZE = 25;
+const DEFAULT_PAGE_SIZE = 20;
 const MAX_PAGE_SIZE = 100;
 
 export interface SuppliersListPageProps {
@@ -74,7 +74,7 @@ export function SuppliersListPage({
   const tableCustom = useTableCustomization("suppliers");
   const [selectedOrgId, setSelectedOrgId] = useState<string>(initialOrgId ?? "");
   const [page, setPage] = useState(0);
-  const [size, setSize] = usePageSizeState("suppliers", tableCustom.pageSize || DEFAULT_PAGE_SIZE, [10, 25, 50, 100]);
+  const [size, setSize] = usePageSizeState("suppliers", tableCustom.pageSize || DEFAULT_PAGE_SIZE, [10, 20, 25, 50, 100]);
 
   useEffect(() => {
     if (!hasStoredTablePageSize("suppliers") && tableCustom.pageSize && tableCustom.pageSize > 0) {
@@ -559,7 +559,7 @@ export function SuppliersListPage({
                 onPageChange={setPage}
                 onSizeChange={handleSizeChange}
                 storageKey="suppliers"
-                sizeOptions={[10, 25, 50, 100]}
+                sizeOptions={[10, 20, 25, 50, 100]}
                 onRefresh={() => void refetch()}
                 isRefreshing={isRefreshing}
               />

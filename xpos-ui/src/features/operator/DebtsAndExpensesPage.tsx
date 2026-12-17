@@ -168,7 +168,7 @@ function earliestDebtDateStr(debts: CustomerDebtResponse[]): string | null {
 // ---------------------------------------------------------------------------
 
 const DEFAULT_DEBTS_PAGE_SIZE = 20;
-const DEFAULT_REPAYMENTS_PAGE_SIZE = 10;
+const DEFAULT_REPAYMENTS_PAGE_SIZE = 20;
 
 interface BorrowedLineDraft {
   itemId: string;

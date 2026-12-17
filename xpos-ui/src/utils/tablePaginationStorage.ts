@@ -97,7 +97,7 @@ export function hasStoredTablePageSize(tableKey?: string): boolean {
  */
 export function getStoredTablePageSize(
   tableKey?: string,
-  fallbackSize = 25,
+  fallbackSize = 20,
   sizeOptions?: number[]
 ): number {
   const clamp = (n: number) =>
